@@ -8,7 +8,7 @@ const scrypt = require('util').promisify(crypto.scrypt);
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
 const DB_FILE = path.join(__dirname, 'data.json');
-const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL, TURN_USER, TURN_PASS } = process.env;
+const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL, TURN_USER, TURN_PASS, YOUTUBE_API_KEY } = process.env;
 
 // ---------- التخزين ----------
 const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Map();
@@ -96,7 +96,27 @@ const history = new Map(); // room -> آخر الرسائل
 
 const push = (key, msg) => online.get(key)?.res?.write(`data: ${JSON.stringify(msg)}\n\n`);
 const inRoom = room => [...online].filter(([, c]) => c.room === room).map(([k]) => k);
-const person = k => ({ id: k, name: users.get(k).name });
+const person = k => ({ id: k, name: users.get(k).name, voiceMuted: !!users.get(k).muteVoice });
+const music = new Map(); // room -> الأغنية الشغالة
+const musicOf = room => { const m = music.get(room); return m ? { ...m, elapsed: Math.floor((Date.now() - m.startedAt) / 1000) } : null; };
+const sendMusic = room => inRoom(room).forEach(k => push(k, { type: 'music', music: musicOf(room) }));
+const flags = k => ({ type: 'flags', chatMuted: !!users.get(k).muteChat, voiceMuted: !!users.get(k).muteVoice });
+
+async function findSong(q) {
+  const link = q.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/);
+  if (link) {
+    const info = await fetch('https://www.youtube.com/oembed?format=json&url=https://youtu.be/' + link[1]).then(r => r.json()).catch(() => ({}));
+    return { id: link[1], title: info.title || 'رابط يوتيوب' };
+  }
+  if (!YOUTUBE_API_KEY) return { error: 'البحث بالاسم مش مفعّل، الصق رابط يوتيوب' };
+  const url = 'https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '1', q, key: YOUTUBE_API_KEY });
+  const r = await fetch(url);
+  if (!r.ok) return { error: 'البحث مش شغال هلأ، الصق رابط يوتيوب' };
+  const item = (await r.json()).items?.[0];
+  if (!item) return { error: 'ما لقيت الأغنية' };
+  const marks = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' };
+  return { id: item.id.videoId, title: item.snippet.title.replace(/&(amp|quot|#39|lt|gt);/g, m => marks[m]) };
+}
 const roomList = () => [...rooms].map(([name, r]) => ({ name, locked: !!r.password, count: inRoom(name).length }));
 const sendRooms = () => { const msg = { type: 'rooms', list: roomList() }; online.forEach((_, k) => push(k, msg)); };
 
@@ -106,6 +126,7 @@ function leaveRoom(key) {
   const room = c.room;
   c.room = null;
   inRoom(room).forEach(k => push(k, { type: 'left', ...person(key) }));
+  if (!inRoom(room).length) music.delete(room);
   sendRooms();
 }
 function disconnect(key, msg) {
@@ -168,8 +189,8 @@ async function handle(req, res) {
     if (route === 'GET /api/admin/data') {
       return send(res, 200, {
         permanent: !!RURL,
-        rooms: [...rooms].map(([name, r]) => ({ name, password: r.password, online: inRoom(name).map(k => users.get(k).name) })),
-        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, online: online.has(id), room: online.get(id)?.room || null })),
+        rooms: [...rooms].map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, online: inRoom(name).map(k => users.get(k).name) })),
+        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: !!u.muteChat, muteVoice: !!u.muteVoice, online: online.has(id), room: online.get(id)?.room || null })),
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
@@ -190,10 +211,23 @@ async function handle(req, res) {
       await setPassword(user, password);
       revoke(body.id);
       disconnect(body.id, { type: 'logout' });
+    } else if (route === 'POST /api/admin/kick' && user) {
+      if (!online.get(body.id)?.room) return fail(res, 'مش موجود بغرفة');
+      leaveRoom(body.id);
+      push(body.id, { type: 'lobby', note: 'المشرف طلّعك من الغرفة' });
+    } else if (route === 'POST /api/admin/mute' && user) {
+      user[body.kind === 'voice' ? 'muteVoice' : 'muteChat'] = !!body.on;
+      push(body.id, flags(body.id));
+      const room = online.get(body.id)?.room;
+      if (room) inRoom(room).forEach(k => push(k, { type: 'voiceMuted', id: body.id, muted: !!user.muteVoice }));
+    } else if (route === 'POST /api/admin/stop-music') {
+      music.delete(body.name);
+      sendMusic(body.name);
     } else if (route === 'POST /api/admin/delete-room') {
       inRoom(body.name).forEach(k => { online.get(k).room = null; push(k, { type: 'lobby', note: 'المشرف حذف الغرفة' }); });
       rooms.delete(body.name);
       history.delete(body.name);
+      music.delete(body.name);
       sendRooms();
     } else if (route === 'POST /api/admin/reply') {
       const text = clean(body.text, 500);
@@ -282,10 +316,28 @@ async function handle(req, res) {
   if (route === 'POST /api/chat') {
     const text = clean(body.text, 1000);
     if (!c.room || !text) return send(res, 200, {});
+    if (user.muteChat) return fail(res, 'المشرف مانعك من الكتابة', 403);
     if (limited('chat' + key, 60)) return fail(res, 'على مهلك شوي', 429);
     const msg = { type: 'chat', ...person(key), text };
     history.set(c.room, [...(history.get(c.room) || []), msg].slice(-50));
     inRoom(c.room).forEach(k => push(k, msg));
+    return send(res, 200, {});
+  }
+  if (route === 'POST /api/music' || route === 'POST /api/music-stop') {
+    const room = c.room;
+    if (!room) return fail(res, 'ادخل غرفة أول');
+    if (user.muteChat) return fail(res, 'المشرف مانعك', 403);
+    if (url.pathname === '/api/music-stop') music.delete(room);
+    else {
+      if (limited('music' + key, 6)) return fail(res, 'على مهلك شوي', 429);
+      const q = clean(body.q, 200);
+      if (!q) return fail(res, 'اكتب اسم الأغنية');
+      const song = await findSong(q);
+      if (song.error) return fail(res, song.error);
+      if (c.room !== room) return send(res, 200, {});
+      music.set(room, { ...song, by: user.name, startedAt: Date.now() });
+    }
+    sendMusic(room);
     return send(res, 200, {});
   }
   if (route === 'POST /api/signal') {
@@ -301,6 +353,8 @@ function enterRoom(key, room) {
   if (TURN_URL) ice.push({ urls: TURN_URL, username: TURN_USER, credential: TURN_PASS });
   const others = inRoom(room).filter(k => k !== key);
   push(key, { type: 'room', room, ice, members: others.map(person), history: history.get(room) || [] });
+  push(key, flags(key));
+  push(key, { type: 'music', music: musicOf(room) });
   others.forEach(k => push(k, { type: 'joined', ...person(key) }));
   sendRooms();
 }

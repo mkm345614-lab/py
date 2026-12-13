@@ -30,6 +30,8 @@
   .person input { width: 110px; margin: 0; padding: 0; }
   .screen { margin: 8px 0; }
   .screen video { width: 100%; border-radius: 12px; background: #000; cursor: pointer; }
+  .box { border: 1px solid #344054; border-radius: 12px; padding: 10px; margin: 10px 0; }
+  .box iframe { width: 100%; height: 220px; border: 0; border-radius: 12px; }
   #banned { border-color: #d92d20; }
   #err { color: #fda29b; min-height: 1.4em; }
   [hidden] { display: none !important; }
@@ -78,6 +80,21 @@
     </div>
     <p><button id="share" class="alt">🖥️ شارك شاشتك</button></p>
     <div id="screens"></div>
+    <div class="box">
+      <b>🎵 الأغاني</b>
+      <form id="songForm" class="row">
+        <input id="song" placeholder="اسم أغنية أو رابط يوتيوب" maxlength="200" autocomplete="off">
+        <button class="fit">شغّل</button>
+      </form>
+      <div id="nowPlaying" hidden>
+        <p id="songTitle"></p>
+        <div id="player"></div>
+        <div class="row">
+          <button id="songMine" class="alt">🔇 وقّفها عندي</button>
+          <button id="songStop" class="off">⏹️ وقّفها للكل</button>
+        </div>
+      </div>
+    </div>
     <div id="log" class="log"></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
@@ -101,6 +118,8 @@
 <script>
 const $ = id => document.getElementById(id);
 let me = null, token = null, es = null, room = null, stream = null, screen = null, deaf = false, ac = null, ice = [];
+let song = null, songOff = false, chatMuted = false, voiceMuted = false;
+const silenced = new Set();
 let queue = Promise.resolve(), outbox = Promise.resolve();
 const peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
@@ -189,7 +208,8 @@ async function handle(m) {
     [...peers.keys()].forEach(removePeer);
     room = m.room; ice = m.ice;
     members.clear();
-    m.members.forEach(p => members.set(p.id, p.name));
+    silenced.clear();
+    m.members.forEach(p => { members.set(p.id, p.name); if (p.voiceMuted) silenced.add(p.id); });
     show('room');
     $('title').textContent = '🔊 ' + room;
     $('log').replaceChildren();
@@ -199,6 +219,7 @@ async function handle(m) {
   } else if (m.type === 'joined') {
     removePeer(m.id);
     members.set(m.id, m.name);
+    m.voiceMuted ? silenced.add(m.id) : silenced.delete(m.id);
     line($('log'), m.name + ' دخل 👋');
     if (stream || screen) peer(m.id);
     showPeople();
@@ -209,6 +230,16 @@ async function handle(m) {
     showPeople();
   } else if (m.type === 'chat') line($('log'), m.name + ': ' + m.text, m.id === me.id);
   else if (m.type === 'signal') await onSignal(m.from, m.data);
+  else if (m.type === 'music') showSong(m.music);
+  else if (m.type === 'flags') {
+    chatMuted = m.chatMuted;
+    voiceMuted = m.voiceMuted;
+    applyFlags();
+  } else if (m.type === 'voiceMuted') {
+    m.muted ? silenced.add(m.id) : silenced.delete(m.id);
+    applyMuted();
+    showPeople();
+  }
   else if (m.type === 'banned') banned(m.ban);
   else if (m.type === 'logout') signOut('المشرف غيّر كلمة سرك، ادخل من جديد');
   else if (m.type === 'replaced') { es.close(); es = null; cleanupRoom(); show('auth'); $('err').textContent = 'حسابك انفتح بمكان تاني'; }
@@ -249,7 +280,7 @@ function showPeople() {
     const row = el('div', '', $('people'), 'person');
     row.dataset.id = id;
     el('div', name[0], row, 'avatar');
-    el('span', name, row);
+    el('span', name + (silenced.has(id) ? ' 🔇' : ''), row);
     if (id === me.id) continue;
     const vol = el('input', '', row);
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05;
@@ -315,7 +346,7 @@ function peer(id) {
       p.audio.playsInline = true;
     }
     p.audio.srcObject = e.streams[0];
-    p.audio.muted = deaf;
+    p.audio.muted = deaf || silenced.has(id);
     p.audio.volume = volumes.get(id) ?? 1;
     p.audio.play().catch(() => { p.audio.controls = true; });
     meter(id, e.streams[0]);
@@ -392,8 +423,10 @@ function micLabel() {
   const on = stream?.getAudioTracks()[0].enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
   $('mic').className = stream && !on ? 'off' : '';
+  if (voiceMuted) { $('mic').textContent = '🔇 المشرف كاتم صوتك'; $('mic').className = 'off'; }
 }
 $('mic').onclick = async () => {
+  if (voiceMuted) return;
   unlockAudio();
   if (stream) {
     const t = stream.getAudioTracks()[0];
@@ -407,6 +440,7 @@ $('mic').onclick = async () => {
     if (!room || room !== wanted) media.getTracks().forEach(t => t.stop());
     else {
       stream = media;
+      media.getAudioTracks()[0].enabled = !voiceMuted;
       meter(me.id, stream);
       members.forEach((_, id) => {
         if (!peers.has(id)) peer(id);
@@ -423,17 +457,57 @@ function deafLabel() {
   $('deaf').textContent = deaf ? '🔈 الصوت مسكّر' : '🔊 الصوت شغال';
   $('deaf').className = deaf ? 'off' : 'alt';
 }
-$('deaf').onclick = () => { deaf = !deaf; peers.forEach(p => p.audio && (p.audio.muted = deaf)); deafLabel(); };
+function applyMuted() { peers.forEach((p, id) => p.audio && (p.audio.muted = deaf || silenced.has(id))); }
+$('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); };
+
+function applyFlags() {
+  $('msg').disabled = $('song').disabled = chatMuted;
+  $('msg').placeholder = chatMuted ? '🔇 المشرف مانعك من الكتابة' : 'اكتب رسالة...';
+  if (voiceMuted && stream) stream.getAudioTracks()[0].enabled = false;
+  micLabel();
+}
+
+// ---------- الأغاني ----------
+function showSong(m) {
+  if (!m) song = null;
+  else if (!song || song.id !== m.id || song.startedAt !== m.startedAt) {
+    song = { ...m, at: Date.now() - m.elapsed * 1000 };
+    songOff = false;
+    $('player').replaceChildren();
+  }
+  renderPlayer();
+}
+function renderPlayer() {
+  $('nowPlaying').hidden = !song;
+  if (song) $('songTitle').textContent = '▶️ ' + song.title + ' (طلبها ' + song.by + ')';
+  $('songMine').textContent = songOff ? '🔊 شغّلها عندي' : '🔇 وقّفها عندي';
+  if (!song || songOff || deaf) return $('player').replaceChildren();
+  if ($('player').firstChild) return;
+  const frame = el('iframe', '', $('player'));
+  frame.allow = 'autoplay; encrypted-media';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(song.id) + '?autoplay=1&playsinline=1&start=' + Math.floor((Date.now() - song.at) / 1000);
+}
+$('songForm').onsubmit = async e => {
+  e.preventDefault();
+  if (await act('/api/music', { q: $('song').value })) $('song').value = '';
+};
+$('songStop').onclick = () => act('/api/music-stop', {});
+$('songMine').onclick = () => { songOff = !songOff; renderPlayer(); };
 
 function cleanupRoom() {
   stopShare();
+  song = null;
+  chatMuted = voiceMuted = false;
+  silenced.clear();
   [...peers.keys()].forEach(removePeer);
   members.clear();
   meters.clear();
   stream?.getTracks().forEach(t => t.stop());
   stream = room = null;
   deaf = false;
-  micLabel();
+  applyFlags();
+  renderPlayer();
   deafLabel();
 }
 

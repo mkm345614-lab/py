@@ -96,6 +96,9 @@ function render() {
           $('banBox').showModal();
         };
       }
+      if (item.room) el('button', '👢 كيك', c, 'danger').onclick = () => run('kick', { id: item.id });
+      el('button', item.muteChat ? '💬 فك ميوت الشات' : '🔇 ميوت شات', c, 'alt').onclick = () => run('mute', { id: item.id, kind: 'chat', on: !item.muteChat });
+      el('button', item.muteVoice ? '🎙️ فك ميوت الصوت' : '🔇 ميوت صوت', c, 'alt').onclick = () => run('mute', { id: item.id, kind: 'voice', on: !item.muteVoice });
       el('button', 'تغيير كلمة سره', c, 'alt').onclick = () => {
         const password = prompt('كلمة السر الجديدة (6 خانات أو أكثر):');
         if (password) run('reset', { id: item.id, password });
@@ -104,6 +107,10 @@ function render() {
       el('b', item.name, c);
       el('div', 'كلمة السر: ' + (item.password || 'بدون'), c);
       el('div', 'الموجودين: ' + (item.online.join('، ') || 'لا أحد'), c);
+      if (item.song) {
+        el('div', '🎵 ' + item.song, c);
+        el('button', 'وقّف الأغنية', c, 'alt').onclick = () => run('stop-music', { name: item.name });
+      }
       el('button', 'حذف الغرفة', c, 'danger').onclick = () => confirm('متأكد؟') && run('delete-room', { name: item.name });
     } else {
       el('b', item.name, c);
