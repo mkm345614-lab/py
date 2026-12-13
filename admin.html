@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة المشرف</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 560px; margin: auto; padding: 16px; background: #0c111d; color: #f2f4f7; }
+  input, textarea, button { font: inherit; border: 0; border-radius: 10px; padding: 10px; margin: 4px 0; color: #fff; }
+  input, textarea { background: #283446; }
+  button { background: #7f56d9; cursor: pointer; margin-inline-end: 6px; }
+  button.danger { background: #d92d20; }
+  button.alt { background: #3b4759; }
+  .card { background: #182230; border: 1px solid #344054; border-radius: 14px; padding: 12px; margin: 8px 0; overflow-wrap: anywhere; }
+  dialog { background: #182230; color: #fff; border: 1px solid #d92d20; border-radius: 16px; width: min(440px, 92vw); }
+  dialog input, dialog textarea { width: 100%; }
+  .warn { color: #fdb022; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h2>🔐 لوحة المشرف</h2>
+<form id="f">
+  <input id="key" type="password" placeholder="كلمة سر المشرف">
+  <button>دخول / تحديث</button>
+</form>
+<p id="err" class="warn"></p>
+<nav id="tabs" hidden>
+  <button data-tab="users">👤 المستخدمين</button>
+  <button data-tab="rooms">🚪 الغرف</button>
+  <button data-tab="tickets">🛠️ الدعم</button>
+</nav>
+<div id="out"></div>
+
+<dialog id="banBox">
+  <h3>🚫 بند <span id="banName"></span></h3>
+  <input id="reason" placeholder="سبب البند (إلزامي)" maxlength="200">
+  <textarea id="message" rows="4" placeholder="رسالة للشخص (اختياري)" maxlength="500"></textarea>
+  <p id="banErr" class="warn"></p>
+  <button id="banOk" class="danger">تأكيد البند</button>
+  <button id="banCancel" class="alt">إلغاء</button>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+let data = null, tab = 'users', banId = null;
+
+function el(tag, text, parent, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (cls) e.className = cls;
+  parent.append(e);
+  return e;
+}
+async function api(path, body) {
+  const r = await fetch('/api/admin/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-admin-key': encodeURIComponent($('key').value) },
+    body: body && JSON.stringify(body),
+  });
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error);
+  return json;
+}
+async function load() {
+  try {
+    data = await api('data');
+    $('tabs').hidden = false;
+    $('err').textContent = data.permanent ? '' : '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.';
+    render();
+  } catch (e) { $('err').textContent = e.message; }
+}
+async function run(path, body) {
+  try { await api(path, body); await load(); } catch (e) { alert(e.message); }
+}
+
+function render() {
+  const out = $('out');
+  out.replaceChildren();
+  const list = data[tab];
+  if (!list.length) el('p', 'ما في شي لسا', out);
+  for (const item of list) {
+    const c = el('div', '', out, 'card');
+    if (tab === 'users') {
+      el('b', (item.online ? '🟢 ' : '⚪ ') + item.name, c);
+      if (item.room) el('div', 'بالغرفة: ' + item.room, c);
+      if (item.ban) {
+        el('div', '🚫 مبند: ' + item.ban.reason, c, 'warn');
+        el('button', 'فك البند', c).onclick = () => run('unban', { id: item.id });
+      } else {
+        el('button', 'بند', c, 'danger').onclick = () => {
+          banId = item.id;
+          $('banName').textContent = item.name;
+          $('reason').value = $('message').value = $('banErr').textContent = '';
+          $('banBox').showModal();
+        };
+      }
+      el('button', 'تغيير كلمة سره', c, 'alt').onclick = () => {
+        const password = prompt('كلمة السر الجديدة (6 خانات أو أكثر):');
+        if (password) run('reset', { id: item.id, password });
+      };
+    } else if (tab === 'rooms') {
+      el('b', item.name, c);
+      el('div', 'كلمة السر: ' + (item.password || 'بدون'), c);
+      el('div', 'الموجودين: ' + (item.online.join('، ') || 'لا أحد'), c);
+      el('button', 'حذف الغرفة', c, 'danger').onclick = () => confirm('متأكد؟') && run('delete-room', { name: item.name });
+    } else {
+      el('b', item.name, c);
+      for (const m of item.messages) el('div', (m.from === 'admin' ? 'أنت: ' : 'المستخدم: ') + m.text, c);
+      const input = el('input', '', c);
+      input.placeholder = 'ردك';
+      el('button', 'رد', c).onclick = () => input.value.trim() && run('reply', { id: item.id, text: input.value });
+    }
+  }
+}
+$('f').onsubmit = e => { e.preventDefault(); load(); };
+$('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); load(); } };
+$('banCancel').onclick = () => $('banBox').close();
+$('banOk').onclick = async () => {
+  try {
+    await api('ban', { id: banId, reason: $('reason').value, message: $('message').value });
+    $('banBox').close();
+    load();
+  } catch (e) { $('banErr').textContent = e.message; }
+};
+</script>
+</body>
+</html>

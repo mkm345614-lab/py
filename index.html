@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سوالف</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: radial-gradient(circle at top, #2b2157, #0c111d 60%) fixed; color: #f2f4f7; }
+  main { max-width: 560px; margin: auto; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  .card { background: #182230; border: 1px solid #344054; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  input, button { font: inherit; border: 0; border-radius: 12px; padding: 12px; color: #fff; }
+  input { width: 100%; background: #283446; margin-bottom: 8px; }
+  button { background: #7f56d9; cursor: pointer; }
+  button.alt { background: #3b4759; }
+  button.off { background: #d92d20; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; min-width: 0; }
+  .row > .fit { flex: 0 0 auto; }
+  .row input { margin: 0; }
+  .item { display: flex; gap: 8px; width: 100%; justify-content: space-between; margin-bottom: 8px; background: #283446; }
+  .log { height: 38vh; overflow-y: auto; margin: 8px 0; }
+  .log p { background: #283446; padding: 8px 12px; border-radius: 12px; margin: 6px 0; overflow-wrap: anywhere; }
+  .log p.me { background: #53389e; }
+  .person { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #53389e; display: grid; place-items: center; border: 3px solid transparent; }
+  .speaking .avatar { border-color: #32d583; box-shadow: 0 0 10px #32d583; }
+  .person span { flex: 1; overflow-wrap: anywhere; }
+  .person input { width: 110px; margin: 0; padding: 0; }
+  #banned { border-color: #d92d20; }
+  #err { color: #fda29b; min-height: 1.4em; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h2>💬 سوالف</h2>
+    <div id="who" hidden><b id="myName"></b> <button class="alt" id="logout">تسجيل خروج</button></div>
+  </header>
+  <div id="err"></div>
+
+  <form id="auth" class="card">
+    <input id="name" placeholder="اسم المستخدم" maxlength="20" autocomplete="username">
+    <input id="password" type="password" placeholder="كلمة السر (6 خانات أو أكثر)" maxlength="50" autocomplete="current-password">
+    <div class="row">
+      <button id="loginBtn">دخول</button>
+      <button id="regBtn" type="button" class="alt">حساب جديد</button>
+    </div>
+  </form>
+
+  <section id="banned" class="card" hidden>
+    <h3>🚫 حسابك مبند</h3>
+    <p><b>السبب:</b> <span id="banReason"></span></p>
+    <p id="banMsgRow"><b>رسالة المشرف:</b> <span id="banMsg"></span></p>
+    <p><small>إذا بدك تعترض، ابعت للدعم الفني.</small></p>
+  </section>
+
+  <section id="lobby" class="card" hidden>
+    <h3>الغرف</h3>
+    <div id="rooms"></div>
+    <form id="createForm">
+      <input id="roomName" placeholder="اسم غرفة جديدة" maxlength="30">
+      <input id="roomPass" placeholder="كلمة سر للغرفة (اختياري، المشرف بيشوفها)" maxlength="50" autocomplete="off">
+      <button>➕ إنشاء غرفة</button>
+    </form>
+  </section>
+
+  <section id="room" class="card" hidden>
+    <div class="row"><b id="title"></b><button class="alt fit" id="leave">خروج من الغرفة</button></div>
+    <div id="people"></div>
+    <div class="row">
+      <button id="mic">🎙️ شغّل المايك</button>
+      <button id="deaf" class="alt">🔊 الصوت شغال</button>
+    </div>
+    <div id="log" class="log"></div>
+    <form id="chatForm" class="row">
+      <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
+      <button class="fit">إرسال</button>
+    </form>
+    <div id="audios"></div>
+  </section>
+
+  <section id="support" class="card" hidden>
+    <button class="alt" id="supBtn">🛠️ الدعم الفني</button>
+    <div id="sup" hidden>
+      <div id="supLog" class="log" style="height:22vh"></div>
+      <form id="supForm" class="row">
+        <input id="supMsg" placeholder="اكتب مشكلتك..." maxlength="500" autocomplete="off">
+        <button class="fit">إرسال</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let me = null, token = null, es = null, room = null, stream = null, deaf = false, ac = null, ice = [];
+let queue = Promise.resolve(), outbox = Promise.resolve();
+const peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
+try { token = localStorage.getItem('token'); } catch {}
+const store = v => { token = v; try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch {} };
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: token ? { Authorization: token } : {},
+    body: body && JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status });
+  return data;
+}
+const act = async (path, body) => {
+  $('err').textContent = '';
+  try { return await api(path, body); } catch (e) { $('err').textContent = e.message; }
+};
+
+function el(tag, text, parent, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text; // textContent يمنع حقن الأكواد
+  if (cls) e.className = cls;
+  parent.append(e);
+  return e;
+}
+function line(box, text, mine) {
+  el('p', text, box, mine ? 'me' : '');
+  box.scrollTop = box.scrollHeight;
+}
+function show(view) {
+  for (const id of ['auth', 'banned', 'lobby', 'room']) $(id).hidden = id !== view;
+  $('who').hidden = $('support').hidden = view === 'auth';
+}
+
+// ---------- الدخول ----------
+function start(user) {
+  me = user;
+  $('myName').textContent = user.name;
+  $('err').textContent = '';
+  if (user.ban) return banned(user.ban);
+  show('lobby');
+  es = new EventSource('/api/events?token=' + encodeURIComponent(token));
+  es.onmessage = e => { queue = queue.then(() => handle(JSON.parse(e.data))).catch(console.error); };
+  es.onerror = () => { if (es?.readyState === EventSource.CLOSED) { es = null; cleanupRoom(); setTimeout(resume, 3000); } };
+}
+async function auth(path) {
+  const data = await act(path, { name: $('name').value, password: $('password').value });
+  if (!data) return;
+  $('password').value = '';
+  store(data.token);
+  start(data);
+}
+$('auth').onsubmit = e => { e.preventDefault(); auth('/api/login'); };
+$('regBtn').onclick = () => auth('/api/register');
+
+function signOut(msg = '') {
+  es?.close();
+  es = me = null;
+  cleanupRoom();
+  store(null);
+  show('auth');
+  $('err').textContent = msg;
+  $('supLog').replaceChildren();
+}
+$('logout').onclick = async () => { await api('/api/logout', {}).catch(() => {}); signOut(); };
+
+function banned(ban) {
+  es?.close();
+  es = null;
+  cleanupRoom();
+  $('banReason').textContent = ban.reason;
+  $('banMsg').textContent = ban.message;
+  $('banMsgRow').hidden = !ban.message;
+  show('banned');
+}
+
+// ---------- الأحداث ----------
+async function handle(m) {
+  if (!es) return;
+  if (m.type === 'rooms') showRooms(m.list);
+  else if (m.type === 'lobby') { cleanupRoom(); show('lobby'); $('err').textContent = m.note || ''; }
+  else if (m.type === 'room') {
+    if (room !== m.room) cleanupRoom();
+    [...peers.keys()].forEach(removePeer);
+    room = m.room; ice = m.ice;
+    members.clear();
+    m.members.forEach(p => members.set(p.id, p.name));
+    show('room');
+    $('title').textContent = '🔊 ' + room;
+    $('log').replaceChildren();
+    m.history.forEach(h => line($('log'), h.name + ': ' + h.text, h.id === me.id));
+    if (stream) members.forEach((_, id) => peer(id));
+    showPeople();
+  } else if (m.type === 'joined') {
+    removePeer(m.id);
+    members.set(m.id, m.name);
+    line($('log'), m.name + ' دخل 👋');
+    if (stream) peer(m.id);
+    showPeople();
+  } else if (m.type === 'left') {
+    removePeer(m.id);
+    members.delete(m.id);
+    line($('log'), m.name + ' طلع');
+    showPeople();
+  } else if (m.type === 'chat') line($('log'), m.name + ': ' + m.text, m.id === me.id);
+  else if (m.type === 'signal') await onSignal(m.from, m.data);
+  else if (m.type === 'banned') banned(m.ban);
+  else if (m.type === 'logout') signOut('المشرف غيّر كلمة سرك، ادخل من جديد');
+  else if (m.type === 'replaced') { es.close(); es = null; cleanupRoom(); show('auth'); $('err').textContent = 'حسابك انفتح بمكان تاني'; }
+}
+
+function showRooms(list) {
+  $('rooms').replaceChildren();
+  if (!list.length) el('p', 'ما في غرف لسا، اعمل أول وحدة 👇', $('rooms'));
+  for (const r of list) {
+    const b = el('button', '', $('rooms'), 'item');
+    el('span', (r.locked ? '🔒 ' : '# ') + r.name, b);
+    el('span', '👥 ' + r.count, b);
+    b.onclick = () => {
+      const password = r.locked ? prompt('كلمة سر الغرفة:') : '';
+      if (password === null) return;
+      unlockAudio();
+      act('/api/join', { room: r.name, password });
+    };
+  }
+}
+$('createForm').onsubmit = async e => {
+  e.preventDefault();
+  unlockAudio();
+  if (await act('/api/create', { room: $('roomName').value, password: $('roomPass').value })) e.target.reset();
+};
+$('leave').onclick = () => act('/api/leave', {});
+$('chatForm').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('msg').value.trim();
+  if (!text) return;
+  $('msg').value = '';
+  await act('/api/chat', { text });
+};
+
+function showPeople() {
+  $('people').replaceChildren();
+  for (const [id, name] of [[me.id, me.name + ' (أنت)'], ...members]) {
+    const row = el('div', '', $('people'), 'person');
+    row.dataset.id = id;
+    el('div', name[0], row, 'avatar');
+    el('span', name, row);
+    if (id === me.id) continue;
+    const vol = el('input', '', row);
+    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05;
+    vol.value = volumes.get(id) ?? 1;
+    vol.title = 'مستوى صوته';
+    vol.oninput = () => { volumes.set(id, +vol.value); const a = peers.get(id)?.audio; if (a) a.volume = +vol.value; };
+  }
+}
+
+// ---------- الصوت ----------
+function unlockAudio() { ac ||= new AudioContext(); ac.resume(); }
+function meter(id, media) { // الدائرة الخضرا لما حدا يحكي
+  if (!ac) return;
+  const analyser = ac.createAnalyser();
+  analyser.fftSize = 512;
+  ac.createMediaStreamSource(media).connect(analyser);
+  meters.set(id, { analyser, data: new Uint8Array(512) });
+}
+setInterval(() => {
+  for (const row of $('people').children) {
+    const m = meters.get(row.dataset.id);
+    let loud = false;
+    if (m) {
+      m.analyser.getByteTimeDomainData(m.data);
+      loud = Math.sqrt(m.data.reduce((s, v) => s + (v - 128) ** 2, 0) / m.data.length) > 4;
+    }
+    if (row.dataset.id === me?.id && !stream?.getAudioTracks()[0].enabled) loud = false;
+    row.classList.toggle('speaking', loud);
+  }
+}, 150);
+
+function signal(to, data) {
+  outbox = outbox.then(() => api('/api/signal', { to, data })).catch(console.error);
+}
+function peer(id) {
+  if (peers.has(id)) return peers.get(id);
+  const pc = new RTCPeerConnection({ iceServers: ice });
+  const p = { pc, making: false, ignore: false, audio: null };
+  peers.set(id, p);
+  pc.onicecandidate = e => e.candidate && signal(id, { candidate: e.candidate });
+  pc.onnegotiationneeded = async () => {
+    try {
+      p.making = true;
+      await pc.setLocalDescription();
+      signal(id, { description: pc.localDescription });
+    } finally { p.making = false; }
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') pc.restartIce();
+    if (pc.connectionState === 'connected') pc.getSenders().forEach(s => { // جودة أعلى
+      const params = s.getParameters();
+      if (!params.encodings?.length) return;
+      params.encodings[0].maxBitrate = 64000;
+      s.setParameters(params).catch(() => {});
+    });
+  };
+  pc.ontrack = e => {
+    if (!p.audio) {
+      p.audio = el('audio', '', $('audios'));
+      p.audio.autoplay = true;
+      p.audio.playsInline = true;
+    }
+    p.audio.srcObject = e.streams[0];
+    p.audio.muted = deaf;
+    p.audio.volume = volumes.get(id) ?? 1;
+    p.audio.play().catch(() => { p.audio.controls = true; });
+    meter(id, e.streams[0]);
+  };
+  if (stream) stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  return p;
+}
+async function onSignal(from, { description, candidate }) {
+  if (!members.has(from)) return;
+  const p = peer(from), pc = p.pc;
+  if (description) {
+    const collision = description.type === 'offer' && (p.making || pc.signalingState !== 'stable');
+    p.ignore = !(me.id > from) && collision;
+    if (p.ignore) return;
+    await pc.setRemoteDescription(description);
+    if (description.type === 'offer') {
+      await pc.setLocalDescription();
+      signal(from, { description: pc.localDescription });
+    }
+  } else if (candidate) {
+    try { await pc.addIceCandidate(candidate); } catch (e) { if (!p.ignore) throw e; }
+  }
+}
+function removePeer(id) {
+  const p = peers.get(id);
+  if (!p) return;
+  p.pc.close();
+  p.audio?.remove();
+  peers.delete(id);
+  meters.delete(id);
+}
+function micLabel() {
+  const on = stream?.getAudioTracks()[0].enabled;
+  $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
+  $('mic').className = stream && !on ? 'off' : '';
+}
+$('mic').onclick = async () => {
+  unlockAudio();
+  if (stream) {
+    const t = stream.getAudioTracks()[0];
+    t.enabled = !t.enabled;
+    return micLabel();
+  }
+  $('mic').disabled = true;
+  const wanted = room;
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (!room || room !== wanted) media.getTracks().forEach(t => t.stop());
+    else {
+      stream = media;
+      meter(me.id, stream);
+      members.forEach((_, id) => {
+        if (!peers.has(id)) peer(id);
+        else stream.getTracks().forEach(t => peers.get(id).pc.addTrack(t, stream));
+      });
+    }
+  } catch {
+    alert('ما قدرت أفتح المايك. اسمح للمتصفح باستخدامه');
+  }
+  $('mic').disabled = false;
+  micLabel();
+};
+function deafLabel() {
+  $('deaf').textContent = deaf ? '🔈 الصوت مسكّر' : '🔊 الصوت شغال';
+  $('deaf').className = deaf ? 'off' : 'alt';
+}
+$('deaf').onclick = () => { deaf = !deaf; peers.forEach(p => p.audio && (p.audio.muted = deaf)); deafLabel(); };
+
+function cleanupRoom() {
+  [...peers.keys()].forEach(removePeer);
+  members.clear();
+  meters.clear();
+  stream?.getTracks().forEach(t => t.stop());
+  stream = room = null;
+  deaf = false;
+  micLabel();
+  deafLabel();
+}
+
+// ---------- الدعم الفني ----------
+async function loadSupport() {
+  if (!me || $('sup').hidden) return;
+  const { messages } = await api('/api/support');
+  $('supLog').replaceChildren();
+  messages.forEach(m => line($('supLog'), (m.from === 'admin' ? 'الدعم: ' : 'أنت: ') + m.text, m.from === 'user'));
+}
+$('supBtn').onclick = () => { $('sup').hidden = !$('sup').hidden; loadSupport(); };
+$('supForm').onsubmit = async e => {
+  e.preventDefault();
+  if (await act('/api/support', { text: $('supMsg').value })) { $('supMsg').value = ''; loadSupport(); }
+};
+setInterval(() => loadSupport().catch(() => {}), 5000);
+// المبند: لو انفك البند بيرجع لحاله
+setInterval(() => { if (!$('banned').hidden) api('/api/me').then(u => u.ban || start(u)).catch(() => {}); }, 10000);
+
+// ما منطلّعه من حسابه إلا إذا السيرفر رفض الجلسة، مش بمجرد انقطاع
+function resume() {
+  if (!token || es) return;
+  api('/api/me').then(u => es || start(u)).catch(e => e.status === 401 ? signOut() : setTimeout(resume, 3000));
+}
+resume();
+</script>
+</body>
+</html>
