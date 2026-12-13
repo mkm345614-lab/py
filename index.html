@@ -28,6 +28,8 @@
   .speaking .avatar { border-color: #32d583; box-shadow: 0 0 10px #32d583; }
   .person span { flex: 1; overflow-wrap: anywhere; }
   .person input { width: 110px; margin: 0; padding: 0; }
+  .screen { margin: 8px 0; }
+  .screen video { width: 100%; border-radius: 12px; background: #000; cursor: pointer; }
   #banned { border-color: #d92d20; }
   #err { color: #fda29b; min-height: 1.4em; }
   [hidden] { display: none !important; }
@@ -74,6 +76,8 @@
       <button id="mic">🎙️ شغّل المايك</button>
       <button id="deaf" class="alt">🔊 الصوت شغال</button>
     </div>
+    <p><button id="share" class="alt">🖥️ شارك شاشتك</button></p>
+    <div id="screens"></div>
     <div id="log" class="log"></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
@@ -96,7 +100,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let me = null, token = null, es = null, room = null, stream = null, deaf = false, ac = null, ice = [];
+let me = null, token = null, es = null, room = null, stream = null, screen = null, deaf = false, ac = null, ice = [];
 let queue = Promise.resolve(), outbox = Promise.resolve();
 const peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
@@ -190,13 +194,13 @@ async function handle(m) {
     $('title').textContent = '🔊 ' + room;
     $('log').replaceChildren();
     m.history.forEach(h => line($('log'), h.name + ': ' + h.text, h.id === me.id));
-    if (stream) members.forEach((_, id) => peer(id));
+    if (stream || screen) members.forEach((_, id) => peer(id));
     showPeople();
   } else if (m.type === 'joined') {
     removePeer(m.id);
     members.set(m.id, m.name);
     line($('log'), m.name + ' دخل 👋');
-    if (stream) peer(m.id);
+    if (stream || screen) peer(m.id);
     showPeople();
   } else if (m.type === 'left') {
     removePeer(m.id);
@@ -296,6 +300,7 @@ function peer(id) {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'failed') pc.restartIce();
     if (pc.connectionState === 'connected') pc.getSenders().forEach(s => { // جودة أعلى
+      if (s.track?.kind !== 'audio') return;
       const params = s.getParameters();
       if (!params.encodings?.length) return;
       params.encodings[0].maxBitrate = 64000;
@@ -303,6 +308,7 @@ function peer(id) {
     });
   };
   pc.ontrack = e => {
+    if (e.track.kind === 'video') return showScreen(p, id, e.streams[0]);
     if (!p.audio) {
       p.audio = el('audio', '', $('audios'));
       p.audio.autoplay = true;
@@ -314,7 +320,7 @@ function peer(id) {
     p.audio.play().catch(() => { p.audio.controls = true; });
     meter(id, e.streams[0]);
   };
-  if (stream) stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  for (const media of [stream, screen]) media?.getTracks().forEach(t => pc.addTrack(t, media));
   return p;
 }
 async function onSignal(from, { description, candidate }) {
@@ -338,9 +344,50 @@ function removePeer(id) {
   if (!p) return;
   p.pc.close();
   p.audio?.remove();
+  p.view?.remove();
   peers.delete(id);
   meters.delete(id);
 }
+// ---------- مشاركة الشاشة ----------
+function showScreen(p, id, media) {
+  p.view?.remove();
+  const box = p.view = el('div', '', $('screens'), 'screen');
+  el('div', '🖥️ شاشة ' + members.get(id) + ' (اضغط للتكبير)', box);
+  const video = el('video', '', box);
+  video.autoplay = video.playsInline = video.muted = true;
+  video.srcObject = media;
+  video.onclick = () => (video.requestFullscreen || video.webkitEnterFullscreen)?.call(video);
+  media.onremovetrack = () => box.remove(); // وقّف المشاركة
+}
+function shareLabel() {
+  $('share').textContent = screen ? '⏹️ وقّف مشاركة الشاشة' : '🖥️ شارك شاشتك';
+  $('share').className = screen ? 'off' : 'alt';
+}
+function stopShare() {
+  if (!screen) return;
+  const tracks = screen.getTracks();
+  peers.forEach(p => p.pc.getSenders().forEach(s => tracks.includes(s.track) && p.pc.removeTrack(s)));
+  tracks.forEach(t => t.stop());
+  screen = null;
+  shareLabel();
+}
+$('share').onclick = async () => {
+  if (screen) return stopShare();
+  if (!navigator.mediaDevices.getDisplayMedia) return alert('جهازك ما بيدعم مشاركة الشاشة (غالباً الجوال). بتقدر تشوف شاشة غيرك بس');
+  const wanted = room;
+  let media;
+  try { media = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }); }
+  catch { return; } // المستخدم كنسل
+  if (!room || room !== wanted || screen) return media.getTracks().forEach(t => t.stop());
+  screen = media;
+  media.getVideoTracks()[0].onended = stopShare; // زر الإيقاف تبع المتصفح
+  members.forEach((_, id) => {
+    if (!peers.has(id)) peer(id);
+    else media.getTracks().forEach(t => peers.get(id).pc.addTrack(t, media));
+  });
+  shareLabel();
+};
+
 function micLabel() {
   const on = stream?.getAudioTracks()[0].enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
@@ -379,6 +426,7 @@ function deafLabel() {
 $('deaf').onclick = () => { deaf = !deaf; peers.forEach(p => p.audio && (p.audio.muted = deaf)); deafLabel(); };
 
 function cleanupRoom() {
+  stopShare();
   [...peers.keys()].forEach(removePeer);
   members.clear();
   meters.clear();
