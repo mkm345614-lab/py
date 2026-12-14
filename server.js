@@ -415,6 +415,10 @@ async function handle(req, res) {
     return res.end(Buffer.from(data.split(',')[1], 'base64'));
   }
 
+  if (req.method === 'GET' && url.pathname === '/extras.js') { // واجهة الميزات الإضافية
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'extras-client.js')));
+  }
   if (req.method === 'GET' && Object.hasOwn(pages, url.pathname)) {
     const nonce = crypto.randomBytes(16).toString('base64'), file = pages[url.pathname];
     const html = (pageCache[file] ||= fs.readFileSync(path.join(__dirname, file), 'utf8')).replace(/<script>/g, `<script nonce="${nonce}">`);
@@ -584,6 +588,7 @@ async function handle(req, res) {
 
   if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
+  if (req.method === 'GET' && await extras(route, key, user, {}, res)) return;
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
   const body = await readBody(req);
 
@@ -609,6 +614,7 @@ async function handle(req, res) {
     sseTickets.set(ticket, { key, until: Date.now() + 90000 });
     return send(res, 200, { ticket });
   }
+  if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -799,6 +805,8 @@ function enterRoom(key, room) {
   others.forEach(k => push(k, { type: 'joined', ...person(key) }));
   sendRooms();
 }
+
+const extras = require('./extras')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, isMuted });
 
 load().then(() => {
   const server = http.createServer((req, res) => handle(req, res).catch(e => {
