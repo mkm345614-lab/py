@@ -26,12 +26,72 @@
   .person { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
   .avatar { width: 40px; height: 40px; border-radius: 50%; background: #53389e; display: grid; place-items: center; border: 3px solid transparent; }
   .speaking .avatar { border-color: #32d583; box-shadow: 0 0 10px #32d583; }
-  .person span { flex: 1; overflow-wrap: anywhere; }
+  .person { flex-wrap: wrap; }
+  .person span { flex: 1 1 160px; overflow-wrap: anywhere; }
   .person input { width: 110px; margin: 0; padding: 0; }
   .screen { margin: 8px 0; }
   .screen video { width: 100%; border-radius: 12px; background: #000; cursor: pointer; }
   .box { border: 1px solid #344054; border-radius: 12px; padding: 10px; margin: 10px 0; }
   .box iframe { width: 100%; height: 220px; border: 0; border-radius: 12px; }
+  #auth { padding: 26px; text-align: center; }
+  #auth .logo { font-size: 46px; }
+  #auth input { margin: 0 0 10px; }
+  .tabs { display: flex; gap: 6px; background: #0c111d; padding: 6px; border-radius: 16px; margin-bottom: 16px; }
+  .tabs button { flex: 1; background: none; }
+  .tabs button.on { background: #7f56d9; }
+  .pw { position: relative; }
+  .pw button { position: absolute; left: 6px; top: 5px; padding: 7px 10px; background: none; }
+  #rules { list-style: none; padding: 0; margin: 0 0 12px; text-align: right; font-size: 14px; color: #98a2b3; }
+  #rules li.ok { color: #32d583; }
+  #submit { width: 100%; }
+  .log { background: #000; border: 1px solid #222; border-radius: 14px; padding: 8px; }
+  .log p { background: #151515; }
+  .log img.pic { display: block; max-width: 100%; max-height: 260px; border-radius: 10px; margin-top: 6px; cursor: pointer; }
+  .log img.mini { width: 24px; height: 24px; border-radius: 50%; vertical-align: middle; margin-inline-end: 6px; }
+  img.avatar { object-fit: cover; }
+  .person button { padding: 6px 9px; }
+  #myAvatar { width: 40px; height: 40px; border-radius: 50%; padding: 0; object-fit: cover; vertical-align: middle; }
+  #toast { position: fixed; inset: 12px 12px auto; max-width: 540px; margin: auto; background: #dc6803; padding: 14px; border-radius: 14px; z-index: 9; cursor: pointer; }
+  #news p { background: #283446; padding: 8px 12px; border-radius: 10px; margin: 6px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  #settings { position: fixed; top: 0; bottom: 0; right: 0; width: min(330px, 88vw); overflow-y: auto; background: #111927; border-left: 1px solid #344054; padding: 16px; z-index: 8; box-shadow: -10px 0 30px #0008; }
+  #settings h4 { margin: 18px 0 8px; border-bottom: 1px solid #344054; padding-bottom: 6px; }
+  #settings input[type=range] { padding: 0; }
+  #settings input[type=checkbox] { width: auto; margin-inline-end: 8px; }
+  #settings label { display: block; margin: 8px 0; }
+  #settings select { width: 100%; font: inherit; padding: 10px; border-radius: 10px; background: #283446; color: #fff; border: 0; }
+  body.black { background: #000; }
+  body.black .card, body.black #settings { background: #0a0a0a; border-color: #222; }
+  body.light { background: #f2f4f7; color: #101828; }
+  body.light .card, body.light #settings { background: #fff; border-color: #d0d5dd; }
+  body.light input, body.light #settings select, body.light .log p, body.light .item, body.light #news p { background: #eaecf0; color: #101828; }
+  body.light .log { background: #fff; border-color: #d0d5dd; }
+  body.light .log p.me { background: #e9d7fe; }
+  body.light button.alt { background: #d0d5dd; color: #101828; }
+  body.light .tabs { background: #eaecf0; }
+  body.light .tabs button:not(.on) { color: #101828; }
+  body.light #err { color: #b42318; }
+  main:has(#room:not([hidden])) { max-width: 900px; }
+  #people { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 12px 0; }
+  #people .person { flex-direction: column; justify-content: center; text-align: center; margin: 0; padding: 18px 8px; min-height: 170px; background: #111214; color: #fff; border: 3px solid transparent; border-radius: 14px; }
+  #people .person.speaking { border-color: #23a55a; }
+  #people .person span { flex: 0; }
+  #people .avatar { width: 76px; height: 76px; font-size: 30px; }
+  #people .person input { width: 100%; }
+  .mods { display: flex; gap: 6px; }
+  #bar { display: flex; gap: 8px; justify-content: center; position: sticky; bottom: 8px; z-index: 5; background: #1e1f22; padding: 10px; border-radius: 18px; margin: 10px 0; }
+  #bar button { flex: 1; max-width: 170px; font-size: 14px; padding: 12px 6px; border-radius: 14px; }
+  #bar #leave { background: #da373c; color: #fff; }
+  .screen { position: relative; background: #000; border-radius: 14px; overflow: hidden; }
+  .screen video { display: block; max-height: 70vh; object-fit: contain; border-radius: 0; }
+  .screen .tag { position: absolute; top: 8px; right: 8px; background: #000a; color: #fff; padding: 4px 10px; border-radius: 8px; z-index: 1; }
+  .screen .tag b { background: #da373c; border-radius: 6px; padding: 1px 6px; margin-inline-end: 6px; font-size: 12px; }
+  .screen button { position: absolute; bottom: 8px; left: 8px; background: #000a; }
+  #ring { position: fixed; inset: 0; background: #000d; color: #fff; z-index: 10; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; }
+  #ring .big { width: 110px; height: 110px; border-radius: 50%; background: #7f56d9; display: grid; place-items: center; font-size: 46px; object-fit: cover; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 18px #7f56d955; } }
+  #accept { background: #23a55a; }
+  dialog { background: #1e1f22; color: #fff; border: 1px solid #444; border-radius: 16px; text-align: center; }
+  dialog button { margin: 4px; }
   #banned { border-color: #d92d20; }
   #err { color: #fda29b; min-height: 1.4em; }
   [hidden] { display: none !important; }
@@ -39,29 +99,90 @@
 </head>
 <body>
 <main>
+  <div id="toast" hidden></div>
+  <div id="ring" hidden>
+    <div id="ringPic"></div>
+    <h3 id="ringName"></h3>
+    <p id="ringText"></p>
+    <div><button id="accept">📞 رد</button> <button id="decline" class="off">✖ رفض</button></div>
+  </div>
+  <dialog id="welcome">
+    <h3>🎉 أهلاً فيك بسوالف</h3>
+    <div id="welcomeList" style="text-align:right;max-height:55vh;overflow-y:auto"></div>
+    <button id="welcomeOk">يلا نبلش</button>
+  </dialog>
+  <dialog id="durBox">
+    <h3 id="durTitle"></h3>
+    <div>
+      <button data-min="5">5 دقايق</button><button data-min="10">10 دقايق</button><button data-min="60">ساعة</button>
+      <button data-min="1440">يوم</button><button data-min="0">دائم</button><button data-min="-1" class="alt">إلغاء</button>
+    </div>
+  </dialog>
   <header>
     <h2>💬 سوالف</h2>
-    <div id="who" hidden><b id="myName"></b> <button class="alt" id="logout">تسجيل خروج</button></div>
+    <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
   </header>
   <div id="err"></div>
 
-  <form id="auth" class="card">
-    <input id="name" placeholder="اسم المستخدم" maxlength="20" autocomplete="username">
-    <input id="password" type="password" placeholder="كلمة السر (6 خانات أو أكثر)" maxlength="50" autocomplete="current-password">
+  <aside id="settings" hidden>
+    <div class="row"><h3>⚙️ الإعدادات</h3><button class="alt fit" id="closeSet">✖</button></div>
+    <h4>👤 الحساب</h4>
+    <button class="alt" id="setAvatar">📷 غيّر صورتك</button>
+    <label>اسمك</label>
+    <input id="newName" maxlength="20">
+    <button id="saveName">حفظ الاسم</button>
+    <p id="setMsg"></p>
+    <h4>🎨 المظهر</h4>
     <div class="row">
-      <button id="loginBtn">دخول</button>
-      <button id="regBtn" type="button" class="alt">حساب جديد</button>
+      <button class="alt" data-theme="">🟣 بنفسجي</button>
+      <button class="alt" data-theme="black">⚫ أسود</button>
+      <button class="alt" data-theme="light">⚪ أبيض</button>
     </div>
+    <h4>🔊 الصوت</h4>
+    <label>صوت الناس: <b id="outValue"></b></label>
+    <input id="outVol" type="range" min="0" max="100">
+    <label>قوة المايك تبعك: <b id="inValue"></b></label>
+    <input id="inVol" type="range" min="0" max="200">
+    <label>المايك</label>
+    <select id="micDevice"></select>
+    <label><input type="checkbox" id="noise">إلغاء الضجة</label>
+    <label><input type="checkbox" id="echo">إلغاء الصدى</label>
+    <small>اختيار المايك والضجة والصدى بيتطبقوا المرة الجاية لما تشغّل المايك.</small>
+  </aside>
+
+  <form id="auth" class="card">
+    <div class="logo">💬</div>
+    <h3 id="authTitle">أهلاً فيك</h3>
+    <div class="tabs">
+      <button type="button" id="loginBtn" class="on">تسجيل دخول</button>
+      <button type="button" id="regBtn">حساب جديد</button>
+    </div>
+    <input id="name" placeholder="👤 اسم المستخدم" maxlength="20" autocomplete="username">
+    <div class="pw">
+      <input id="password" type="password" placeholder="🔒 كلمة السر" maxlength="50" autocomplete="current-password">
+      <button type="button" id="eye">👁️</button>
+    </div>
+    <ul id="rules" hidden>
+      <li data-r="ar">الاسم بالعربي (3 حروف على الأقل)</li>
+      <li data-r="len">كلمة السر 10 خانات أو أكثر</li>
+      <li data-r="letter">فيها حرف</li>
+      <li data-r="digit">فيها رقم</li>
+      <li data-r="symbol">فيها رمز مثل @ # !</li>
+    </ul>
+    <button id="submit">دخول</button>
   </form>
 
   <section id="banned" class="card" hidden>
     <h3>🚫 حسابك مبند</h3>
     <p><b>السبب:</b> <span id="banReason"></span></p>
     <p id="banMsgRow"><b>رسالة المشرف:</b> <span id="banMsg"></span></p>
+    <p><b>المدة:</b> <span id="banTime"></span></p>
     <p><small>إذا بدك تعترض، ابعت للدعم الفني.</small></p>
   </section>
 
   <section id="lobby" class="card" hidden>
+    <div id="newsBox" hidden><h3>📢 الأخبار</h3><div id="news"></div></div>
+    <div id="onlineBox" hidden><h3>🟢 المتصلين</h3><div id="online"></div></div>
     <h3>الغرف</h3>
     <div id="rooms"></div>
     <form id="createForm">
@@ -72,14 +193,16 @@
   </section>
 
   <section id="room" class="card" hidden>
-    <div class="row"><b id="title"></b><button class="alt fit" id="leave">خروج من الغرفة</button></div>
+    <b id="title"></b>
+    <div id="screens"></div>
     <div id="people"></div>
-    <div class="row">
+    <p id="muteNote"></p>
+    <div id="bar">
       <button id="mic">🎙️ شغّل المايك</button>
       <button id="deaf" class="alt">🔊 الصوت شغال</button>
+      <button id="share" class="alt">🖥️ شارك شاشتك</button>
+      <button id="leave">📞 إنهاء</button>
     </div>
-    <p><button id="share" class="alt">🖥️ شارك شاشتك</button></p>
-    <div id="screens"></div>
     <div class="box">
       <b>🎵 الأغاني</b>
       <form id="songForm" class="row">
@@ -98,7 +221,9 @@
     <div id="log" class="log"></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
+      <button type="button" class="alt fit" id="picBtn">🖼️</button>
       <button class="fit">إرسال</button>
+      <input id="picFile" type="file" accept="image/*" hidden>
     </form>
     <div id="audios"></div>
   </section>
@@ -121,7 +246,10 @@ let me = null, token = null, es = null, room = null, stream = null, screen = nul
 let song = null, songOff = false, chatMuted = false, voiceMuted = false;
 const silenced = new Set();
 let queue = Promise.resolve(), outbox = Promise.resolve();
-const peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
+let off = {}, onlineList = [], mine = {}, registering = false, raw = null, gain = null;
+const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch {}
+const info = new Map(), peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
 const store = v => { token = v; try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch {} };
 
@@ -154,12 +282,14 @@ function line(box, text, mine) {
 function show(view) {
   for (const id of ['auth', 'banned', 'lobby', 'room']) $(id).hidden = id !== view;
   $('who').hidden = $('support').hidden = view === 'auth';
+  if (view === 'auth' || view === 'banned') { $('settings').hidden = true; stopRing(); }
 }
 
 // ---------- الدخول ----------
 function start(user) {
   me = user;
   $('myName').textContent = user.name;
+  showAvatar(user.id, 0);
   $('err').textContent = '';
   if (user.ban) return banned(user.ban);
   show('lobby');
@@ -167,15 +297,126 @@ function start(user) {
   es.onmessage = e => { queue = queue.then(() => handle(JSON.parse(e.data))).catch(console.error); };
   es.onerror = () => { if (es?.readyState === EventSource.CLOSED) { es = null; cleanupRoom(); setTimeout(resume, 3000); } };
 }
-async function auth(path) {
-  const data = await act(path, { name: $('name').value, password: $('password').value });
+let device = '';
+try { device = localStorage.getItem('device') || crypto.randomUUID(); localStorage.setItem('device', device); } catch {}
+$('auth').onsubmit = async e => {
+  e.preventDefault();
+  const data = await act(registering ? '/api/register' : '/api/login', { name: $('name').value, password: $('password').value, device });
   if (!data) return;
   $('password').value = '';
   store(data.token);
   start(data);
+  if (data.welcome) showWelcome(data.welcome);
+};
+function showWelcome(updates) {
+  const box = $('welcomeList');
+  box.replaceChildren();
+  if (updates.length) {
+    el('h4', '🆕 آخر التحديثات', box);
+    updates.forEach(n => el('p', n.text, box));
+  }
+  el('h4', '✨ شو بتقدر تعمل', box);
+  ['🔊 غرف فيها صوت وشات وصور', '📞 مكالمة خاصة مع أي حدا متصل', '🖥️ تشارك شاشتك', '🎵 تسمعوا أغاني مع بعض', '⚙️ تغير اسمك وصورتك والمظهر والصوت من الإعدادات', '🚫 ممنوع الألفاظ غير اللائقة، عقوبتها باند'].forEach(x => el('p', x, box));
+  $('welcome').showModal();
 }
-$('auth').onsubmit = e => { e.preventDefault(); auth('/api/login'); };
-$('regBtn').onclick = () => auth('/api/register');
+$('welcomeOk').onclick = () => $('welcome').close();
+function applyFeatures() {
+  $('createForm').hidden = !!off.rooms;
+  $('songForm').hidden = !!off.music;
+  $('picBtn').hidden = !!off.images;
+  $('share').hidden = !!off.screen;
+  if (off.screen) stopShare();
+  showOnline(onlineList);
+}
+function mode(reg) {
+  registering = reg;
+  $('regBtn').className = reg ? 'on' : '';
+  $('loginBtn').className = reg ? '' : 'on';
+  $('rules').hidden = !reg;
+  $('submit').textContent = reg ? '✨ إنشاء الحساب' : 'دخول';
+  $('err').textContent = '';
+}
+$('loginBtn').onclick = () => mode(false);
+$('regBtn').onclick = () => mode(true);
+$('eye').onclick = () => { $('password').type = $('password').type === 'password' ? 'text' : 'password'; };
+$('auth').oninput = () => {
+  const n = $('name').value.trim(), p = $('password').value;
+  const ok = { ar: /^(?=.*[\u0621-\u064A])[\u0621-\u0652\u0660-\u06690-9_ ]{3,20}$/.test(n), len: p.length >= 10,
+    letter: /\p{L}/u.test(p), digit: /\p{N}/u.test(p), symbol: /[^\p{L}\p{N}\s]/u.test(p) };
+  for (const li of $('rules').children) li.className = ok[li.dataset.r] ? 'ok' : '';
+};
+
+// ---------- الصور ----------
+function shrink(file, size, square) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = reject;
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const side = Math.min(img.width, img.height), scale = Math.min(1, size / Math.max(img.width, img.height));
+      c.width = square ? size : Math.round(img.width * scale);
+      c.height = square ? size : Math.round(img.height * scale);
+      const g = c.getContext('2d');
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, c.width, c.height);
+      if (square) g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      else g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let q = 0.8, data = c.toDataURL('image/jpeg', q);
+      while (data.length > 380000 && q > 0.3) data = c.toDataURL('image/jpeg', q -= 0.1);
+      resolve(data);
+    };
+    img.src = url;
+  });
+}
+const avatarUrl = (id, av) => '/api/avatar?id=' + encodeURIComponent(id) + '&v=' + av;
+function showAvatar(id, av) {
+  const img = new Image();
+  img.onload = () => { $('myAvatar').textContent = ''; img.style.cssText = 'width:100%;height:100%;border-radius:50%'; $('myAvatar').replaceChildren(img); };
+  $('myAvatar').textContent = '📷';
+  img.src = avatarUrl(id, av || Date.now());
+}
+async function pick(input, size, square, path) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  try { return await act(path, { image: await shrink(file, size, square) }); }
+  catch { $('err').textContent = 'ما قدرت أقرأ الصورة'; }
+}
+$('myAvatar').onclick = () => $('avatarFile').click();
+$('avatarFile').onchange = async () => { const r = await pick($('avatarFile'), 128, true, '/api/avatar'); if (r) showAvatar(me.id, r.av); };
+$('picBtn').onclick = () => { if (!chatMuted) $('picFile').click(); };
+$('picFile').onchange = () => pick($('picFile'), 900, false, '/api/chat');
+
+function chatLine(m) {
+  const box = $('log'), p = el('p', '', box, m.id === me.id ? 'me' : '');
+  if (m.av) { const i = el('img', '', p, 'mini'); i.src = avatarUrl(m.id, m.av); }
+  el('b', m.name + ': ', p);
+  el('span', m.text, p);
+  if (m.image?.startsWith('data:image/jpeg;base64,')) {
+    const i = el('img', '', p, 'pic');
+    i.src = m.image;
+    i.onload = () => { box.scrollTop = box.scrollHeight; };
+    i.onclick = () => i.requestFullscreen?.();
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+// ---------- الأخبار ----------
+function showNews(list) {
+  $('news').replaceChildren();
+  $('newsBox').hidden = !list.length;
+  const kinds = { update: '🆕 تحديث', down: '🛠️ تنزيل / صيانة', message: '📣 رسالة' };
+  for (const n of list) el('p', kinds[n.kind] + ' (' + new Date(n.at).toLocaleDateString('ar') + '): ' + n.text, $('news'));
+}
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = '📣 ' + text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 12000);
+}
+$('toast').onclick = () => { $('toast').hidden = true; };
 
 function signOut(msg = '') {
   es?.close();
@@ -183,6 +424,7 @@ function signOut(msg = '') {
   cleanupRoom();
   store(null);
   show('auth');
+  mode(false); // بعد الخروج بنرجع لشاشة الدخول
   $('err').textContent = msg;
   $('supLog').replaceChildren();
 }
@@ -195,6 +437,7 @@ function banned(ban) {
   $('banReason').textContent = ban.reason;
   $('banMsg').textContent = ban.message;
   $('banMsgRow').hidden = !ban.message;
+  $('banTime').textContent = ban.until ? 'لحد ' + new Date(ban.until).toLocaleString('ar') : 'دائم';
   show('banned');
 }
 
@@ -209,17 +452,19 @@ async function handle(m) {
     room = m.room; ice = m.ice;
     members.clear();
     silenced.clear();
-    m.members.forEach(p => { members.set(p.id, p.name); if (p.voiceMuted) silenced.add(p.id); });
+    info.clear();
+    mine = m.me;
+    m.members.forEach(saveMember);
     show('room');
-    $('title').textContent = '🔊 ' + room;
+    $('title').textContent = m.private ? '📞 مكالمة خاصة' : '🔊 ' + room;
     $('log').replaceChildren();
-    m.history.forEach(h => line($('log'), h.name + ': ' + h.text, h.id === me.id));
+    m.history.forEach(chatLine);
     if (stream || screen) members.forEach((_, id) => peer(id));
     showPeople();
+    if (m.private && !stream) setTimeout(() => room === m.room && !stream && $('mic').click(), 200);
   } else if (m.type === 'joined') {
     removePeer(m.id);
-    members.set(m.id, m.name);
-    m.voiceMuted ? silenced.add(m.id) : silenced.delete(m.id);
+    saveMember(m);
     line($('log'), m.name + ' دخل 👋');
     if (stream || screen) peer(m.id);
     showPeople();
@@ -228,20 +473,28 @@ async function handle(m) {
     members.delete(m.id);
     line($('log'), m.name + ' طلع');
     showPeople();
-  } else if (m.type === 'chat') line($('log'), m.name + ': ' + m.text, m.id === me.id);
+  } else if (m.type === 'chat') chatLine(m);
+  else if (m.type === 'member') { if (members.has(m.id)) { saveMember(m); applyMuted(); showPeople(); } }
+  else if (m.type === 'me') { mine = m; showPeople(); }
+  else if (m.type === 'roomName') { room = m.room; $('title').textContent = '🔊 ' + room; }
+  else if (m.type === 'news') showNews(m.list);
+  else if (m.type === 'alert') toast(m.text);
+  else if (m.type === 'online') showOnline(onlineList = m.list);
+  else if (m.type === 'features') { off = m.off; applyFeatures(); }
+  else if (m.type === 'ring') ringing(m.who, true);
+  else if (m.type === 'calling') ringing(m.who, false);
+  else if (m.type === 'ringEnd') { stopRing(); if (m.note) toast(m.note); }
   else if (m.type === 'signal') await onSignal(m.from, m.data);
   else if (m.type === 'music') showSong(m.music);
   else if (m.type === 'flags') {
     chatMuted = m.chatMuted;
+    const until = t => t ? ' لحد ' + new Date(t).toLocaleTimeString('ar') : '';
+    $('muteNote').textContent = [m.chatMuted && '🚫 ميوت شات' + until(m.chatUntil), m.voiceMuted && '🔇 ميوت صوت' + until(m.voiceUntil)].filter(Boolean).join(' | ');
     voiceMuted = m.voiceMuted;
     applyFlags();
-  } else if (m.type === 'voiceMuted') {
-    m.muted ? silenced.add(m.id) : silenced.delete(m.id);
-    applyMuted();
-    showPeople();
   }
   else if (m.type === 'banned') banned(m.ban);
-  else if (m.type === 'logout') signOut('المشرف غيّر كلمة سرك، ادخل من جديد');
+  else if (m.type === 'logout') signOut(m.note || 'المشرف غيّر كلمة سرك، ادخل من جديد');
   else if (m.type === 'replaced') { es.close(); es = null; cleanupRoom(); show('auth'); $('err').textContent = 'حسابك انفتح بمكان تاني'; }
 }
 
@@ -274,19 +527,40 @@ $('chatForm').onsubmit = async e => {
   await act('/api/chat', { text });
 };
 
+function saveMember(p) {
+  members.set(p.id, p.name);
+  info.set(p.id, p);
+  p.voiceMuted ? silenced.add(p.id) : silenced.delete(p.id);
+}
 function showPeople() {
   $('people').replaceChildren();
+  const boss = mine.owner || mine.admin;
   for (const [id, name] of [[me.id, me.name + ' (أنت)'], ...members]) {
+    const p = id === me.id ? mine : info.get(id) || {};
     const row = el('div', '', $('people'), 'person');
     row.dataset.id = id;
-    el('div', name[0], row, 'avatar');
-    el('span', name + (silenced.has(id) ? ' 🔇' : ''), row);
+    if (p.av) el('img', '', row, 'avatar').src = avatarUrl(id, p.av);
+    else el('div', name[0], row, 'avatar');
+    el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : '') + name + (silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : ''), row);
     if (id === me.id) continue;
     const vol = el('input', '', row);
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05;
     vol.value = volumes.get(id) ?? 1;
     vol.title = 'مستوى صوته';
-    vol.oninput = () => { volumes.set(id, +vol.value); const a = peers.get(id)?.audio; if (a) a.volume = +vol.value; };
+    vol.oninput = () => { volumes.set(id, +vol.value); setVolume(id); };
+    if (!boss || p.admin) continue;
+    const bar = el('div', '', row, 'mods');
+    const mod = (label, title, action, on) => {
+      const b = el('button', label, bar, 'alt');
+      b.title = title;
+      b.onclick = async () => {
+        const minutes = on ? await askMinutes(title + ' لـ ' + name) : 0;
+        if (minutes >= 0) act('/api/mod', { target: id, action, on, minutes });
+      };
+    };
+    mod('👢', 'طرد', 'kick');
+    mod(p.chatMuted ? '💬✅' : '💬🚫', 'ميوت شات', 'chat', !p.chatMuted);
+    mod(p.voiceMuted ? '🎙️✅' : '🎙️🚫', 'ميوت صوت', 'voice', !p.voiceMuted);
   }
 }
 
@@ -347,7 +621,7 @@ function peer(id) {
     }
     p.audio.srcObject = e.streams[0];
     p.audio.muted = deaf || silenced.has(id);
-    p.audio.volume = volumes.get(id) ?? 1;
+    setVolume(id);
     p.audio.play().catch(() => { p.audio.controls = true; });
     meter(id, e.streams[0]);
   };
@@ -383,11 +657,14 @@ function removePeer(id) {
 function showScreen(p, id, media) {
   p.view?.remove();
   const box = p.view = el('div', '', $('screens'), 'screen');
-  el('div', '🖥️ شاشة ' + members.get(id) + ' (اضغط للتكبير)', box);
+  const tag = el('div', '', box, 'tag');
+  el('b', 'LIVE', tag);
+  el('span', 'شاشة ' + members.get(id), tag);
   const video = el('video', '', box);
   video.autoplay = video.playsInline = video.muted = true;
   video.srcObject = media;
   video.onclick = () => (video.requestFullscreen || video.webkitEnterFullscreen)?.call(video);
+  el('button', '⛶ تكبير', box).onclick = video.onclick;
   media.onremovetrack = () => box.remove(); // وقّف المشاركة
 }
 function shareLabel() {
@@ -404,6 +681,7 @@ function stopShare() {
 }
 $('share').onclick = async () => {
   if (screen) return stopShare();
+  if (off.screen) return;
   if (!navigator.mediaDevices.getDisplayMedia) return alert('جهازك ما بيدعم مشاركة الشاشة (غالباً الجوال). بتقدر تشوف شاشة غيرك بس');
   const wanted = room;
   let media;
@@ -423,7 +701,7 @@ function micLabel() {
   const on = stream?.getAudioTracks()[0].enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
   $('mic').className = stream && !on ? 'off' : '';
-  if (voiceMuted) { $('mic').textContent = '🔇 المشرف كاتم صوتك'; $('mic').className = 'off'; }
+  if (voiceMuted) { $('mic').textContent = '🔇 صوتك مكتوم'; $('mic').className = 'off'; }
 }
 $('mic').onclick = async () => {
   if (voiceMuted) return;
@@ -436,11 +714,13 @@ $('mic').onclick = async () => {
   $('mic').disabled = true;
   const wanted = room;
   try {
-    const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: prefs.echo, noiseSuppression: prefs.noise, autoGainControl: true, channelCount: 1, deviceId: prefs.mic ? { ideal: prefs.mic } : undefined } });
     if (!room || room !== wanted) media.getTracks().forEach(t => t.stop());
     else {
-      stream = media;
+      stream = raw = media;
       media.getAudioTracks()[0].enabled = !voiceMuted;
+      if (prefs.in !== 100) boost();
+      listMics();
       meter(me.id, stream);
       members.forEach((_, id) => {
         if (!peers.has(id)) peer(id);
@@ -462,7 +742,7 @@ $('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlaye
 
 function applyFlags() {
   $('msg').disabled = $('song').disabled = chatMuted;
-  $('msg').placeholder = chatMuted ? '🔇 المشرف مانعك من الكتابة' : 'اكتب رسالة...';
+  $('msg').placeholder = chatMuted ? '🔇 إنت ممنوع من الكتابة' : 'اكتب رسالة...';
   if (voiceMuted && stream) stream.getAudioTracks()[0].enabled = false;
   micLabel();
 }
@@ -496,6 +776,7 @@ $('songStop').onclick = () => act('/api/music-stop', {});
 $('songMine').onclick = () => { songOff = !songOff; renderPlayer(); };
 
 function cleanupRoom() {
+  $('muteNote').textContent = '';
   stopShare();
   song = null;
   chatMuted = voiceMuted = false;
@@ -503,13 +784,132 @@ function cleanupRoom() {
   [...peers.keys()].forEach(removePeer);
   members.clear();
   meters.clear();
+  raw?.getTracks().forEach(t => t.stop());
   stream?.getTracks().forEach(t => t.stop());
-  stream = room = null;
+  stream = raw = gain = room = null;
   deaf = false;
   applyFlags();
   renderPlayer();
   deafLabel();
 }
+
+// ---------- المكالمات الخاصة والمدة ----------
+function showOnline(list) {
+  $('online').replaceChildren();
+  const others = off.calls ? [] : list.filter(p => p.id !== me?.id);
+  $('onlineBox').hidden = !others.length;
+  for (const p of others) {
+    const b = el('button', '', $('online'), 'item');
+    el('span', (p.admin ? '🛡️ ' : '') + p.name, b);
+    el('span', '📞 اتصل', b);
+    b.onclick = () => { unlockAudio(); act('/api/call', { target: p.id }); };
+  }
+}
+let ringTimer = null;
+function beep() {
+  if (!ac || ac.state !== 'running') return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = 520;
+  g.gain.value = 0.08;
+  o.connect(g).connect(ac.destination);
+  o.start();
+  o.stop(ac.currentTime + 0.4);
+}
+function ringing(who, incoming) {
+  stopRing();
+  const pic = who.av ? el('img', '', $('ringPic'), 'big') : el('div', who.name[0], $('ringPic'), 'big');
+  if (who.av) pic.src = avatarUrl(who.id, who.av);
+  $('ringName').textContent = who.name;
+  $('ringText').textContent = incoming ? 'عم يتصل فيك...' : 'عم يرن...';
+  $('accept').hidden = !incoming;
+  $('decline').textContent = incoming ? '✖ رفض' : '✖ إلغاء';
+  $('decline').onclick = () => incoming ? act('/api/answer', { accept: false }) : act('/api/cancel-call', {});
+  $('ring').hidden = false;
+  beep();
+  ringTimer = setInterval(beep, 1500);
+}
+function stopRing() {
+  clearInterval(ringTimer);
+  $('ring').hidden = true;
+  $('ringPic').replaceChildren();
+}
+$('accept').onclick = () => { unlockAudio(); act('/api/answer', { accept: true }); };
+function askMinutes(title) {
+  return new Promise(done => {
+    $('durTitle').textContent = title;
+    $('durBox').returnValue = '';
+    $('durBox').onclose = () => done($('durBox').returnValue === '' ? -1 : +$('durBox').returnValue);
+    $('durBox').showModal();
+  });
+}
+document.querySelectorAll('[data-min]').forEach(b => { b.onclick = () => $('durBox').close(b.dataset.min); });
+
+// ---------- الإعدادات ----------
+function setVolume(id) {
+  const a = peers.get(id)?.audio;
+  if (a) a.volume = (volumes.get(id) ?? 1) * prefs.out / 100;
+}
+function boost() { // يمرّر المايك على مكبّر عشان نتحكم بقوته
+  if (!raw) return;
+  if (gain) { gain.gain.value = prefs.in / 100; return; }
+  gain = ac.createGain();
+  gain.gain.value = prefs.in / 100;
+  const out = ac.createMediaStreamDestination();
+  ac.createMediaStreamSource(raw).connect(gain).connect(out);
+  const old = stream.getAudioTracks()[0], track = out.stream.getAudioTracks()[0];
+  track.enabled = old.enabled;
+  peers.forEach(p => p.pc.getSenders().forEach(s => s.track === old && s.replaceTrack(track)));
+  stream = out.stream;
+  meter(me.id, stream);
+}
+const savePrefs = () => { try { localStorage.setItem('prefs', JSON.stringify(prefs)); } catch {} };
+function applyPrefs() {
+  document.body.className = prefs.theme;
+  $('outVol').value = prefs.out;
+  $('inVol').value = prefs.in;
+  $('outValue').textContent = prefs.out + '%';
+  $('inValue').textContent = prefs.in + '%';
+  $('noise').checked = prefs.noise;
+  $('echo').checked = prefs.echo;
+  document.querySelectorAll('[data-theme]').forEach(b => { b.className = b.dataset.theme === prefs.theme ? '' : 'alt'; });
+  peers.forEach((_, id) => setVolume(id));
+}
+function setPref(key, value) { prefs[key] = value; savePrefs(); applyPrefs(); }
+async function listMics() {
+  const mics = (await navigator.mediaDevices?.enumerateDevices() || []).filter(d => d.kind === 'audioinput');
+  $('micDevice').replaceChildren();
+  el('option', 'المايك الافتراضي', $('micDevice')).value = '';
+  mics.forEach((d, i) => { if (d.deviceId) el('option', d.label || 'مايك ' + (i + 1), $('micDevice')).value = d.deviceId; });
+  $('micDevice').value = prefs.mic;
+}
+$('gear').onclick = () => {
+  $('settings').hidden = !$('settings').hidden;
+  $('newName').value = me.name;
+  $('setMsg').textContent = '';
+  listMics();
+};
+$('closeSet').onclick = () => { $('settings').hidden = true; };
+$('setAvatar').onclick = () => $('avatarFile').click();
+document.querySelectorAll('[data-theme]').forEach(b => { b.onclick = () => setPref('theme', b.dataset.theme); });
+$('outVol').oninput = e => setPref('out', +e.target.value);
+$('inVol').oninput = e => { setPref('in', +e.target.value); if (stream) { unlockAudio(); boost(); } };
+$('micDevice').onchange = e => setPref('mic', e.target.value);
+$('noise').onchange = e => setPref('noise', e.target.checked);
+$('echo').onchange = e => setPref('echo', e.target.checked);
+$('saveName').onclick = async () => {
+  const name = $('newName').value.trim();
+  if (name === me.name) return;
+  try {
+    const data = await api('/api/rename', { name });
+    es?.close();
+    es = null;
+    cleanupRoom();
+    store(data.token);
+    start(data);
+    $('setMsg').textContent = '✅ تغير اسمك. من هلأ ادخل بالاسم الجديد';
+  } catch (e) { $('setMsg').textContent = e.message; }
+};
+applyPrefs();
 
 // ---------- الدعم الفني ----------
 async function loadSupport() {

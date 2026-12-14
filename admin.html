@@ -16,6 +16,7 @@
   dialog { background: #182230; color: #fff; border: 1px solid #d92d20; border-radius: 16px; width: min(440px, 92vw); }
   dialog input, dialog textarea { width: 100%; }
   .warn { color: #fdb022; }
+  select { font: inherit; padding: 10px; border-radius: 10px; background: #283446; color: #fff; border: 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -30,16 +31,33 @@
   <button data-tab="users">👤 المستخدمين</button>
   <button data-tab="rooms">🚪 الغرف</button>
   <button data-tab="tickets">🛠️ الدعم</button>
+  <button data-tab="news">📢 الأخبار</button>
+  <button data-tab="features">⚙️ الخاصيات</button>
+  <button data-tab="words">🚫 الكلمات الممنوعة</button>
 </nav>
 <div id="out"></div>
 
 <dialog id="banBox">
   <h3>🚫 بند <span id="banName"></span></h3>
+  <select id="banTime">
+    <option value="60">ساعة</option><option value="1440">يوم</option><option value="10080">أسبوع</option>
+    <option value="43200">شهر</option><option value="0" selected>دائم</option>
+  </select>
   <input id="reason" placeholder="سبب البند (إلزامي)" maxlength="200">
   <textarea id="message" rows="4" placeholder="رسالة للشخص (اختياري)" maxlength="500"></textarea>
   <p id="banErr" class="warn"></p>
   <button id="banOk" class="danger">تأكيد البند</button>
   <button id="banCancel" class="alt">إلغاء</button>
+</dialog>
+
+<dialog id="muteBox">
+  <h3 id="muteTitle"></h3>
+  <select id="muteTime">
+    <option value="5">5 دقايق</option><option value="30">نص ساعة</option><option value="60">ساعة</option>
+    <option value="1440">يوم</option><option value="10080">أسبوع</option><option value="0">دائم</option>
+  </select>
+  <button id="muteOk" class="danger">تأكيد</button>
+  <button id="muteCancel" class="alt">إلغاء</button>
 </dialog>
 
 <script>
@@ -78,15 +96,46 @@ async function run(path, body) {
 function render() {
   const out = $('out');
   out.replaceChildren();
+  if (tab === 'features') {
+    const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة' };
+    for (const [name, label] of Object.entries(names)) {
+      const c = el('div', '', out, 'card');
+      el('b', (data.off[name] ? '🔴 مطفية: ' : '🟢 شغالة: ') + label, c);
+      el('div', '', c);
+      el('button', data.off[name] ? 'شغّلها' : 'طفّيها', c, data.off[name] ? 'alt' : 'danger').onclick = () => run('feature', { name, off: !data.off[name] });
+    }
+    return;
+  }
   const list = data[tab];
+  if (tab === 'news') {
+    const c = el('div', '', out, 'card');
+    const kind = el('select', '', c);
+    for (const [v, label] of [['update', '🆕 تحديث'], ['down', '🛠️ تنزيل / صيانة'], ['message', '📣 رسالة جماعية']]) el('option', label, kind).value = v;
+    const text = el('textarea', '', c);
+    text.rows = 3; text.style.width = '100%'; text.placeholder = 'اكتب الخبر...'; text.maxLength = 500;
+    el('button', 'إرسال للكل', c).onclick = () => text.value.trim() && run('news', { kind: kind.value, text: text.value });
+  }
+  if (tab === 'words') {
+    const c = el('div', '', out, 'card');
+    el('div', 'في قائمة جاهزة، وهون بتزيد كلمات من عندك. اللي بيكتبها بينحظر.', c);
+    const word = el('input', '', c);
+    el('button', 'إضافة', c).onclick = () => word.value.trim() && run('word', { word: word.value });
+  }
   if (!list.length) el('p', 'ما في شي لسا', out);
   for (const item of list) {
     const c = el('div', '', out, 'card');
     if (tab === 'users') {
-      el('b', (item.online ? '🟢 ' : '⚪ ') + item.name, c);
+      el('b', (item.online ? '🟢 ' : '⚪ ') + (item.admin ? '🛡️ ' : '') + item.name, c);
+      el('div', '', c);
+      el('button', '✏️ تغيير الاسم', c, 'alt').onclick = () => {
+        const name = prompt('الاسم الجديد (بالعربي):', item.name);
+        if (name) run('rename-user', { id: item.id, name });
+      };
+      el('button', item.admin ? 'سحب الأدمن' : '🛡️ اعطيه أدمن', c, 'alt').onclick = () => run('role', { id: item.id, on: !item.admin });
+      if (item.hasAvatar) el('button', 'حذف صورته', c, 'alt').onclick = () => run('remove-avatar', { id: item.id });
       if (item.room) el('div', 'بالغرفة: ' + item.room, c);
       if (item.ban) {
-        el('div', '🚫 مبند: ' + item.ban.reason, c, 'warn');
+        el('div', '🚫 مبند: ' + item.ban.reason + (item.ban.until ? ' (لحد ' + new Date(item.ban.until).toLocaleString('ar') + ')' : ' (دائم)'), c, 'warn');
         el('button', 'فك البند', c).onclick = () => run('unban', { id: item.id });
       } else {
         el('button', 'بند', c, 'danger').onclick = () => {
@@ -97,21 +146,32 @@ function render() {
         };
       }
       if (item.room) el('button', '👢 كيك', c, 'danger').onclick = () => run('kick', { id: item.id });
-      el('button', item.muteChat ? '💬 فك ميوت الشات' : '🔇 ميوت شات', c, 'alt').onclick = () => run('mute', { id: item.id, kind: 'chat', on: !item.muteChat });
-      el('button', item.muteVoice ? '🎙️ فك ميوت الصوت' : '🔇 ميوت صوت', c, 'alt').onclick = () => run('mute', { id: item.id, kind: 'voice', on: !item.muteVoice });
+      el('button', item.muteChat ? '💬 فك ميوت الشات' : '🔇 ميوت شات', c, 'alt').onclick = () => item.muteChat ? run('mute', { id: item.id, kind: 'chat', on: false }) : askMute(item, 'chat');
+      el('button', item.muteVoice ? '🎙️ فك ميوت الصوت' : '🔇 ميوت صوت', c, 'alt').onclick = () => item.muteVoice ? run('mute', { id: item.id, kind: 'voice', on: false }) : askMute(item, 'voice');
       el('button', 'تغيير كلمة سره', c, 'alt').onclick = () => {
-        const password = prompt('كلمة السر الجديدة (6 خانات أو أكثر):');
+        const password = prompt('كلمة السر الجديدة (10 خانات أو أكثر، حرف ورقم ورمز):');
         if (password) run('reset', { id: item.id, password });
       };
     } else if (tab === 'rooms') {
       el('b', item.name, c);
       el('div', 'كلمة السر: ' + (item.password || 'بدون'), c);
+      el('div', 'صاحبها: ' + (item.owner || 'غير معروف'), c);
+      el('button', '✏️ تغيير اسم الغرفة', c, 'alt').onclick = () => {
+        const to = prompt('الاسم الجديد:', item.name);
+        if (to) run('rename-room', { name: item.name, to });
+      };
       el('div', 'الموجودين: ' + (item.online.join('، ') || 'لا أحد'), c);
       if (item.song) {
         el('div', '🎵 ' + item.song, c);
         el('button', 'وقّف الأغنية', c, 'alt').onclick = () => run('stop-music', { name: item.name });
       }
       el('button', 'حذف الغرفة', c, 'danger').onclick = () => confirm('متأكد؟') && run('delete-room', { name: item.name });
+    } else if (tab === 'news') {
+      el('div', item.text, c);
+      el('button', 'حذف', c, 'danger').onclick = () => run('news-delete', { id: item.id });
+    } else if (tab === 'words') {
+      el('b', item.name, c);
+      el('button', 'حذف', c, 'danger').onclick = () => run('word', { word: item.id, remove: true });
     } else {
       el('b', item.name, c);
       for (const m of item.messages) el('div', (m.from === 'admin' ? 'أنت: ' : 'المستخدم: ') + m.text, c);
@@ -122,11 +182,19 @@ function render() {
   }
 }
 $('f').onsubmit = e => { e.preventDefault(); load(); };
-$('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); load(); } };
+$('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; load(); } };
 $('banCancel').onclick = () => $('banBox').close();
+let muting = null;
+function askMute(item, kind) {
+  muting = { id: item.id, kind, on: true };
+  $('muteTitle').textContent = (kind === 'chat' ? 'ميوت شات: ' : 'ميوت صوت: ') + item.name;
+  $('muteBox').showModal();
+}
+$('muteCancel').onclick = () => $('muteBox').close();
+$('muteOk').onclick = () => { $('muteBox').close(); run('mute', { ...muting, minutes: +$('muteTime').value }); };
 $('banOk').onclick = async () => {
   try {
-    await api('ban', { id: banId, reason: $('reason').value, message: $('message').value });
+    await api('ban', { id: banId, reason: $('reason').value, message: $('message').value, minutes: +$('banTime').value });
     $('banBox').close();
     load();
   } catch (e) { $('banErr').textContent = e.message; }
