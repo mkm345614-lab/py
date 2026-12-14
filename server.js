@@ -242,19 +242,19 @@ const sendNews = () => online.forEach((_, k) => push(k, { type: 'news', list: ne
 
 // ---------- المتجر والعملات ----------
 const SHOP = {
-  glow: { name: '✨ توهّج', price: 50 },
-  rainbow: { name: '🌈 قوس قزح', price: 150 },
-  fire: { name: '🔥 لهب متوهّج', price: 200 },
-  ice: { name: '❄️ جليد متجمّد', price: 250 },
-  gold: { name: '👑 ذهبي', price: 300 },
-  neon: { name: '⚡ نيون كهربائي', price: 400 },
-  lightning: { name: '🌩️ صاعقة برق', price: 480 },
-  royal: { name: '💎 ملكي', price: 550 },
-  sakura: { name: '🌸 أزهار الكرز', price: 600 },
-  galaxy: { name: '🌌 مجرّة كونية', price: 700 },
-  shadow: { name: '🌑 ظلّ مظلم', price: 850 },
-  dragon: { name: '🐉 تنين أسطوري يلتف حول الاسم', price: 1000 },
-  phoenix: { name: '🦅 عنقاء نارية', price: 1300 },
+  glow: { name: 'توهّج سماوي', price: 50 },
+  rainbow: { name: 'طيف النيون', price: 150 },
+  fire: { name: 'لهب الجحيم', price: 200 },
+  ice: { name: 'صقيع الكريستال', price: 250 },
+  gold: { name: 'ذهب ملكي', price: 300 },
+  neon: { name: 'سايبر بانك', price: 400 },
+  lightning: { name: 'عاصفة البرق', price: 480 },
+  royal: { name: 'تاج الأرجوان', price: 550 },
+  sakura: { name: 'بتلات الساكورا', price: 600 },
+  galaxy: { name: 'سديم المجرة', price: 700 },
+  shadow: { name: 'عاصفة الظلام', price: 850 },
+  dragon: { name: 'التنين الأسطوري', price: 1000 },
+  phoenix: { name: 'أجنحة العنقاء', price: 1300 },
 };
 const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP });
 // كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
