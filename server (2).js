@@ -8,6 +8,7 @@ const scrypt = require('util').promisify(crypto.scrypt);
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
 const DB_FILE = path.join(__dirname, 'data.json');
+if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 12) console.warn('تحذير: كلمة سر المشرف قصيرة، استخدم 12 خانة أو أكثر عشوائية');
 const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL, TURN_USER, TURN_PASS, YOUTUBE_API_KEY } = process.env;
 
 // ---------- التخزين ----------
@@ -44,7 +45,7 @@ async function load() {
   for (const [map, obj] of [[blockedDevices, db.blockedDevices], [blockedIps, db.blockedIps]])
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
   // غرف النسخة القديمة (بالأكواد) بتنتقل بنفس الاسم
-  Object.entries(db.rooms || {}).forEach(([k, v]) => rooms.set(k, { ...v, password: v.password || '' }));
+  Object.entries(db.rooms || {}).forEach(([k, v]) => rooms.set(k, { ...v, password: v.password || '', lastActive: Date.now() }));
 }
 
 let saveTimer = null, saving = Promise.resolve();
@@ -56,6 +57,7 @@ function flush() {
     tickets: Object.fromEntries(tickets), tokens: Object.fromEntries(tokens), news, words, off,
     blockedDevices: Object.fromEntries(blockedDevices), blockedIps: Object.fromEntries(blockedIps),
   });
+  if (RURL && data.length > 900000) console.error('تحذير: حجم البيانات قرّب من حد Upstash (1MB)، الحفظ ممكن يفشل');
   saving = saving
     .then(() => RURL ? redis(['SET', 'swalif', data]) : fs.promises.writeFile(DB_FILE, data))
     .catch(e => console.error('فشل الحفظ:', e.message));
@@ -80,8 +82,10 @@ function isBad(text) {
 }
 
 // ---------- أدوات ----------
-const clean = (v, max) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim().slice(0, max);
+const clean = (v, max) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().slice(0, max);
 const keyOf = name => clean(name, 20).normalize('NFKC').toLowerCase();
+const skel = s => norm(keyOf(s)).replace(/\s+/g, '');
+const nameTaken = (name, except) => { const s = skel(name); for (const [k, u] of users) if (k !== except && skel(u.name) === s) return true; return false; };
 const NAME_RE = /^[\p{L}\p{N}_ ]{3,20}$/u;
 // للحسابات الجديدة: اسم عربي وكلمة سر قوية
 const ARABIC_RE = /^(?=.*[\u0621-\u064A])[\u0621-\u0652\u0660-\u06690-9_ ]{3,20}$/;
@@ -93,15 +97,22 @@ const same = (a, b) => {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 };
 
+let kdfBusy = 0;
+const kdf = async (password, salt) => {
+  if (kdfBusy >= 6) throw Object.assign(new Error('busy'), { busy: true }); // يمنع إغراق السيرفر بعمليات التشفير
+  kdfBusy++;
+  try { return await scrypt(password, salt, 32); } finally { kdfBusy--; }
+};
+const DUMMY = { salt: '00'.repeat(16), hash: '00'.repeat(32) };
 async function setPassword(user, password) {
   user.salt = crypto.randomBytes(16).toString('hex');
-  user.hash = (await scrypt(password, user.salt, 32)).toString('hex'); // مشفّرة، ما حدا بيقرأها
+  user.hash = (await kdf(password, user.salt)).toString('hex'); // مشفّرة، ما حدا بيقرأها
 }
 async function checkPassword(user, password) {
-  if (!user?.salt || !user?.hash) return false;
-  const derived = await scrypt(password, user.salt, 32);
-  const stored = Buffer.from(user.hash, 'hex');
-  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
+  const real = !!(user?.salt && user?.hash), u = real ? user : DUMMY; // حساب وهمي: نفس الوقت سواء الاسم موجود أو لا
+  const derived = await kdf(password, u.salt);
+  const stored = Buffer.from(u.hash, 'hex');
+  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored) && real;
 }
 
 const ipOf = req => {
@@ -111,6 +122,8 @@ const ipOf = req => {
   return xff[xff.length - 1] || String(req.socket.remoteAddress || '');
 };
 const hits = new Map();
+const sseTickets = new Map(), regLog = new Map();
+const regCount = ip => (regLog.get(ip) || []).filter(t => Date.now() - t < 86400000).length;
 function isBlocked(key, max) {
   const now = Date.now();
   return (hits.get(key) || []).filter(t => now - t < 60000).length >= max;
@@ -212,6 +225,10 @@ function sweep() { // بيشيل الباند والميوت لما تخلص م�
     if (r.kicked) for (const [k, t] of Object.entries(r.kicked)) if (Date.now() - t >= 300000) delete r.kicked[k];
   });
   tokens.forEach((v, t) => { const k = tokenKey(v); if (!k || !users.has(k)) tokens.delete(t); });
+  sseTickets.forEach((v, t) => v.until < Date.now() && sseTickets.delete(t));
+  rooms.forEach((r, name) => { // الغرف الفاضية بتنحذف بعد يوم بلا نشاط
+    if (!r.private && !inRoom(name).length && Date.now() - (r.lastActive || 0) > 86400000) { rooms.delete(name); history.delete(name); music.delete(name); persist(); sendRooms(); }
+  });
 }
 setInterval(sweep, 3000);
 function refresh(k) { // يوصّل التغيير لكل اللي بالغرفة
@@ -274,7 +291,7 @@ function renameUser(from, name, note) {
   const to = keyOf(name), u = users.get(from);
   if (!ARABIC_RE.test(name)) return 'الاسم لازم يكون بالعربي';
   if (isBad(name)) return 'الاسم غير لائق';
-  if (to !== from && users.has(to)) return 'الاسم محجوز';
+  if ((to !== from && users.has(to)) || nameTaken(name, from)) return 'الاسم محجوز';
   disconnect(from, note && { type: 'logout', note });
   revoke(from);
   u.name = name;
@@ -332,6 +349,7 @@ function leaveRoom(key) {
   if (!c?.room) return;
   const room = c.room;
   c.room = null;
+  if (rooms.has(room)) rooms.get(room).lastActive = Date.now();
   inRoom(room).forEach(k => push(k, { type: 'left', ...person(key) }));
   if (!inRoom(room).length) music.delete(room);
   if (rooms.get(room)?.private) { // المكالمة الخاصة بتخلص لما واحد يطلع
@@ -368,6 +386,7 @@ function login(res, key, welcome) {
 
 // ---------- المسارات ----------
 const pages = { '/': 'index.html', '/admin': 'admin.html' };
+const pageCache = {};
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -380,7 +399,7 @@ async function handle(req, res) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'microphone=(self), display-capture=(self), camera=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
   if (req.method === 'POST' && req.headers.origin && req.headers.host) {
@@ -397,12 +416,16 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET' && Object.hasOwn(pages, url.pathname)) {
+    const nonce = crypto.randomBytes(16).toString('base64'), file = pages[url.pathname];
+    const html = (pageCache[file] ||= fs.readFileSync(path.join(__dirname, file), 'utf8')).replace(/<script>/g, `<script nonce="${nonce}">`);
+    res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace("script-src 'self'", `script-src 'self' 'nonce-${nonce}'`));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return res.end(fs.readFileSync(path.join(__dirname, pages[url.pathname])));
+    return res.end(html);
   }
 
   if (route === 'GET /api/events') {
-    const key = tokenKey(tokens.get(sha(url.searchParams.get('token'))));
+    if (limited('sse' + ip, 40)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
+    const tk = sseTickets.get(url.searchParams.get('ticket') || ''), key = tk && tk.until > Date.now() ? tk.key : null;
     if (!key || !users.has(key) || users.get(key).ban) return fail(res, 'سجّل دخول من جديد', 401);
     let c = online.get(key);
     if (!c) online.set(key, c = { room: null });
@@ -502,7 +525,7 @@ async function handle(req, res) {
       const word = clean(body.word, 30);
       if (body.remove) words = words.filter(w => w !== word);
       else if (norm(word).replace(/[^\p{L}\p{N}]/gu, '').length < 2) return fail(res, 'اكتب كلمة صحيحة (حرفين على الأقل)');
-      else if (!words.includes(word)) words.push(word);
+      else if (!words.includes(word)) { if (words.length >= 500) return fail(res, 'وصلت الحد الأقصى للكلمات'); words.push(word); }
     } else if (route === 'POST /api/admin/stop-music') {
       music.delete(body.name);
       sendMusic(body.name);
@@ -535,16 +558,18 @@ async function handle(req, res) {
       if (!strong(password)) return fail(res, STRONG_MSG);
       if (blockedDevices.has(device) || blockedIps.has(ip)) return fail(res, '🚫 ممنوع تعمل حساب جديد لأنك مبند', 403);
       if (isBad(name)) return fail(res, 'الاسم غير لائق');
-      if (users.has(key)) return fail(res, 'الاسم محجوز، اختار غيره');
+      if (regCount(ip) >= 6) return fail(res, 'وصلت الحد الأقصى للحسابات الجديدة اليوم', 429);
+      if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       const user = { name, device, ip };
       await setPassword(user, password);
-      if (users.has(key)) return fail(res, 'الاسم محجوز، اختار غيره');
+      if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       users.set(key, user);
+      regLog.set(ip, [...(regLog.get(ip) || []).filter(t => Date.now() - t < 86400000), Date.now()]);
       return login(res, key, news.filter(n => n.kind === 'update').slice(0, 5));
     } else {
-      if (limited('user' + key, 8)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
+      if (limited('user' + key + ip, 8) || limited('userall' + key, 60)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
       const user = users.get(key);
-      if (!user || !(await checkPassword(user, password))) return fail(res, 'الاسم أو كلمة السر غلط', 401);
+      if (!(await checkPassword(user, password))) return fail(res, 'الاسم أو كلمة السر غلط', 401);
       Object.assign(user, { device: device || user.device, ip });
       if (user.ban) block(key);
     }
@@ -578,6 +603,12 @@ async function handle(req, res) {
   }
   if (user.ban) return fail(res, 'حسابك مبند', 403);
 
+  if (route === 'POST /api/sse-ticket') { // تذكرة قصيرة العمر بدل وضع التوكن الدائم برابط الاتصال
+    if (limited('tick' + key, 30)) return fail(res, 'على مهلك شوي', 429);
+    const ticket = crypto.randomBytes(18).toString('base64url');
+    sseTickets.set(ticket, { key, until: Date.now() + 90000 });
+    return send(res, 200, { ticket });
+  }
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -598,7 +629,7 @@ async function handle(req, res) {
   }
   if (route === 'POST /api/avatar') {
     if (limited('avatar' + key, 5)) return fail(res, 'على مهلك شوي', 429);
-    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,40000}$/.test(body.image)) return fail(res, 'صورة غير صالحة');
+    if (!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]{100,40000}$/.test(body.image)) return fail(res, 'صورة غير صالحة');
     user.avatar = body.image;
     user.av = Date.now();
     persist();
@@ -640,7 +671,8 @@ async function handle(req, res) {
       if (isBad(room)) return punish(res, key, 'اسم غرفة');
       if (rooms.has(room)) return fail(res, 'في غرفة بنفس الاسم');
       if (rooms.size >= 100) return fail(res, 'وصلنا الحد الأقصى للغرف');
-      rooms.set(room, { password: password.slice(0, 50), owner: key });
+      if (!user.admin && [...rooms.values()].filter(r => r.owner === key).length >= 3) return fail(res, 'عندك 3 غرف، الفاضية بتنحذف لحالها بعد يوم');
+      rooms.set(room, { password: password.slice(0, 50), owner: key, lastActive: Date.now() });
       persist();
     } else {
       const r = rooms.get(room);
@@ -665,7 +697,7 @@ async function handle(req, res) {
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
     if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
     if (image && off.images) return fail(res, OFF_MSG, 403);
-    if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
+    if (image && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
     const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, at: Date.now() };
@@ -747,7 +779,7 @@ async function handle(req, res) {
   if (route === 'POST /api/signal') {
     if (limited('sig' + key, 240)) return fail(res, 'على مهلك شوي', 429);
     const to = typeof body.to === 'string' ? body.to : '';
-    if (c.room && to && to !== key && online.get(to)?.room === c.room && body.data && typeof body.data === 'object' && !Array.isArray(body.data) && (body.data.description || body.data.candidate)) {
+    if (c.room && to && to !== key && online.get(to)?.room === c.room && body.data && typeof body.data === 'object' && !Array.isArray(body.data) && (body.data.description || body.data.candidate) && JSON.stringify(body.data).length < 20000) {
       push(to, { type: 'signal', from: key, data: body.data });
     }
     return send(res, 200, {});
@@ -757,6 +789,7 @@ async function handle(req, res) {
 
 function enterRoom(key, room) {
   online.get(key).room = room;
+  if (rooms.has(room)) rooms.get(room).lastActive = Date.now();
   const ice = [{ urls: 'stun:stun.l.google.com:19302' }];
   if (TURN_URL) ice.push({ urls: TURN_URL, username: TURN_USER, credential: TURN_PASS });
   const others = inRoom(room).filter(k => k !== key);
@@ -768,10 +801,13 @@ function enterRoom(key, room) {
 }
 
 load().then(() => {
-  http.createServer((req, res) => handle(req, res).catch(e => {
+  const server = http.createServer((req, res) => handle(req, res).catch(e => {
     console.error(e.message);
-    if (!res.headersSent) fail(res, 'طلب غير صالح');
-  })).listen(PORT, () => {
+    if (!res.headersSent) e.busy ? fail(res, 'السيرفر مشغول، جرّب بعد ثواني', 503) : fail(res, 'طلب غير صالح');
+  }));
+  server.headersTimeout = 15000;
+  server.requestTimeout = 30000; // يمنع الطلبات البطيئة اللي بتحجز الاتصالات
+  server.listen(PORT, () => {
     console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
     if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
   });
