@@ -2,8 +2,4 @@ name: InventoryBackupPlugin
 version: 1.0.0
 main: com.example.backup.InventoryBackupPlugin
 api-version: '1.20'
-description: Saves player inventory, armor, EnderChest, XP, and location before server restarts and restores them on join.
-commands:
-  saveinv:
-    description: Force save all online players data immediately
-    permission: inventorybackup.admin
+description: 100% automatic player inventory, armor, EnderChest, XP, and location backup and restore.
