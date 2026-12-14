@@ -24,13 +24,20 @@ async function redis(cmd) {
   return (await r.json()).result;
 }
 
+const TOKEN_TTL = 30 * 86400000;
+const tokenKey = v => typeof v === 'string' ? v : (v && (!v.at || Date.now() - v.at < TOKEN_TTL) ? v.key : null);
+
 async function load() {
   let raw = null;
   if (RURL) raw = await redis(['GET', 'swalif']); // لو فشل نوقف، عشان ما نمسح البيانات
   else if (fs.existsSync(DB_FILE)) raw = fs.readFileSync(DB_FILE, 'utf8');
   const db = JSON.parse(raw || '{}');
-  for (const [map, obj] of [[users, db.users], [tickets, db.tickets], [tokens, db.tokens]])
+  for (const [map, obj] of [[users, db.users], [tickets, db.tickets]])
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
+  Object.entries(db.tokens || {}).forEach(([t, v]) => {
+    const k = tokenKey(v);
+    if (k && users.has(k)) tokens.set(t, typeof v === 'string' ? { key: k, at: Date.now() } : v);
+  });
   news = db.news || [];
   words = db.words || [];
   off = db.off || {};
@@ -56,15 +63,16 @@ function flush() {
 }
 const persist = () => { saveTimer ||= setTimeout(flush, 500); };
 process.on('SIGTERM', () => flush().then(() => process.exit(0)));
+process.on('SIGINT', () => flush().then(() => process.exit(0)));
 
 // ---------- فلتر الألفاظ ----------
 const BAD = ['شرموط', 'شرموطه', 'شراميط', 'عرص', 'معرص', 'منيك', 'منيوك', 'متناك', 'انيكك', 'نيك', 'قحبه', 'قحاب', 'كس', 'كسمك', 'كسختك', 'زب', 'طيز', 'لوطي', 'ديوث', 'عاهره', 'fuck', 'fucker', 'bitch', 'whore', 'pussy', 'dick', 'sharmota'];
 const norm = s => String(s).normalize('NFKC').toLowerCase()
-  .replace(/[\u064B-\u065F\u0670\u0640\u200B-\u200F]/g, '')
+  .replace(/[\u061C\u064B-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
   .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/(.)\1{2,}/gu, '$1');
 function isBad(text) {
-  const list = [...BAD, ...words].map(norm);
-  return norm(text).split(/[^\p{L}\p{N}]+/u).some(t => {
+  const list = [...BAD, ...words].map(norm).filter(Boolean);
+  return norm(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).some(t => {
     const bare = t.replace(/^(و)?(يا|ال)?/, '');
     // الكلمات الطويلة بتنمسك حتى لو ملزوقة بغيرها، والقصيرة بس إذا لحالها
     return list.some(w => t === w || bare === w || (w.length >= 5 && t.includes(w)));
@@ -72,7 +80,7 @@ function isBad(text) {
 }
 
 // ---------- أدوات ----------
-const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+const clean = (v, max) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim().slice(0, max);
 const keyOf = name => clean(name, 20).normalize('NFKC').toLowerCase();
 const NAME_RE = /^[\p{L}\p{N}_ ]{3,20}$/u;
 // للحسابات الجديدة: اسم عربي وكلمة سر قوية
@@ -80,24 +88,45 @@ const ARABIC_RE = /^(?=.*[\u0621-\u064A])[\u0621-\u0652\u0660-\u06690-9_ ]{3,20}
 const STRONG_MSG = 'كلمة السر لازم 10 خانات أو أكثر، فيها حرف ورقم ورمز مثل @ # !';
 const strong = p => p.length >= 10 && p.length <= 50 && /\p{L}/u.test(p) && /\p{N}/u.test(p) && /[^\p{L}\p{N}\s]/u.test(p);
 const sha = v => crypto.createHash('sha256').update(String(v)).digest('hex');
-const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+const same = (a, b) => {
+  const ba = Buffer.from(sha(a)), bb = Buffer.from(sha(b));
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+};
 
 async function setPassword(user, password) {
   user.salt = crypto.randomBytes(16).toString('hex');
   user.hash = (await scrypt(password, user.salt, 32)).toString('hex'); // مشفّرة، ما حدا بيقرأها
 }
-const checkPassword = async (user, password) =>
-  crypto.timingSafeEqual((await scrypt(password, user.salt, 32)), Buffer.from(user.hash, 'hex'));
+async function checkPassword(user, password) {
+  if (!user?.salt || !user?.hash) return false;
+  const derived = await scrypt(password, user.salt, 32);
+  const stored = Buffer.from(user.hash, 'hex');
+  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
+}
 
-const ipOf = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+const ipOf = req => {
+  const cf = req.headers['cf-connecting-ip'];
+  if (cf) return String(cf).trim();
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return xff[xff.length - 1] || String(req.socket.remoteAddress || '');
+};
 const hits = new Map();
-function limited(key, max) {
+function isBlocked(key, max) {
   const now = Date.now();
+  return (hits.get(key) || []).filter(t => now - t < 60000).length >= max;
+}
+function hit(key) {
+  const now = Date.now();
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) if (!v.some(t => now - t < 60000)) hits.delete(k);
+    if (hits.size > 5000) hits.clear();
+  }
   const list = (hits.get(key) || []).filter(t => now - t < 60000);
   list.push(now);
   hits.set(key, list);
-  return list.length > max;
+  return list.length;
 }
+const limited = (key, max) => hit(key) > max;
 setInterval(() => hits.clear(), 3600000);
 
 function send(res, status, data) {
@@ -108,13 +137,20 @@ const fail = (res, error, status = 400) => send(res, status, { error });
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let bytes = 0;
+    req.on('error', reject);
     req.on('data', c => {
-      raw += c;
-      if (raw.length > 600000) { reject(new Error('big')); req.destroy(); }
+      bytes += c.length;
+      if (bytes > 650000) { reject(new Error('big')); req.destroy(); return; }
+      chunks.push(c);
     });
     req.on('end', () => {
-      try { resolve(JSON.parse(raw || '{}') || {}); } catch (e) { reject(e); }
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const parsed = JSON.parse(raw || '{}');
+        resolve(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
+      } catch (e) { reject(e); }
     });
   });
 }
@@ -123,17 +159,29 @@ function readBody(req) {
 const online = new Map(); // key -> {res, room, timer}
 const history = new Map(); // room -> آخر الرسائل
 
-const push = (key, msg) => online.get(key)?.res?.write(`data: ${JSON.stringify(msg)}\n\n`);
+const push = (key, msg) => {
+  const res = online.get(key)?.res;
+  if (!res || res.writableEnded) return;
+  try { res.write(`data: ${JSON.stringify(msg)}\n\n`); } catch {}
+};
 const inRoom = room => [...online].filter(([, c]) => c.room === room).map(([k]) => k);
-const active = v => v === true || v > Date.now(); // true = دائم، رقم = لحد هالوقت
-const untilOf = minutes => +minutes > 0 ? Date.now() + Math.min(+minutes, 525600) * 60000 : true;
+const active = v => v === true || (typeof v === 'number' && v > Date.now()); // true = دائم، رقم = لحد هالوقت
+const untilOf = minutes => {
+  const m = Number(minutes);
+  return Number.isFinite(m) && m > 0 ? Date.now() + Math.min(m, 525600) * 60000 : true;
+};
 const muteValue = (k, room, kind) => {
-  const values = [users.get(k)[kind === 'chat' ? 'muteChat' : 'muteVoice'], rooms.get(room)?.muted?.[k]?.[kind]].filter(active);
+  const u = users.get(k);
+  if (!u) return 0;
+  const rm = rooms.get(room)?.muted;
+  const roomMute = rm && Object.hasOwn(rm, k) ? rm[k]?.[kind] : undefined;
+  const values = [u[kind === 'chat' ? 'muteChat' : 'muteVoice'], roomMute].filter(active);
   return values.includes(true) ? true : Math.max(0, ...values);
 };
 const isMuted = (k, room, kind) => !!muteValue(k, room, kind);
 const person = k => {
   const u = users.get(k), room = online.get(k)?.room;
+  if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false };
   return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, fx: u.fx || '', owner: rooms.get(room)?.owner === k,
     voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat') };
 };
@@ -160,6 +208,10 @@ function sweep() { // بيشيل الباند والميوت لما تخلص م�
     });
     if (changed) { refresh(k); persist(); }
   });
+  rooms.forEach(r => {
+    if (r.kicked) for (const [k, t] of Object.entries(r.kicked)) if (Date.now() - t >= 300000) delete r.kicked[k];
+  });
+  tokens.forEach((v, t) => { const k = tokenKey(v); if (!k || !users.has(k)) tokens.delete(t); });
 }
 setInterval(sweep, 3000);
 function refresh(k) { // يوصّل التغيير لكل اللي بالغرفة
@@ -182,7 +234,7 @@ function ban(k, reason, message = '', minutes = 0) {
   persist();
 }
 function punish(res, k, where) { // باند تلقائي، والأدمن بس بينرفض كلامه
-  if (users.get(k).admin) return fail(res, 'الكلام غير لائق');
+  if (users.get(k)?.admin) return fail(res, 'الكلام غير لائق');
   ban(k, 'ألفاظ غير لائقة (' + where + ')', 'انحظرت تلقائياً. إذا في غلط ابعت للدعم الفني');
   return fail(res, 'انحظرت بسبب ألفاظ غير لائقة', 403);
 }
@@ -192,8 +244,17 @@ const sendNews = () => online.forEach((_, k) => push(k, { type: 'news', list: ne
 const SHOP = {
   glow: { name: '✨ توهّج', price: 50 },
   rainbow: { name: '🌈 قوس قزح', price: 150 },
+  fire: { name: '🔥 لهب متوهّج', price: 200 },
+  ice: { name: '❄️ جليد متجمّد', price: 250 },
   gold: { name: '👑 ذهبي', price: 300 },
-  dragon: { name: '🐉 تنين بلف حوالين الاسم', price: 1000 },
+  neon: { name: '⚡ نيون كهربائي', price: 400 },
+  lightning: { name: '🌩️ صاعقة برق', price: 480 },
+  royal: { name: '💎 ملكي', price: 550 },
+  sakura: { name: '🌸 أزهار الكرز', price: 600 },
+  galaxy: { name: '🌌 مجرّة كونية', price: 700 },
+  shadow: { name: '🌑 ظلّ مظلم', price: 850 },
+  dragon: { name: '🐉 تنين أسطوري يلتف حول الاسم', price: 1000 },
+  phoenix: { name: '🦅 عنقاء نارية', price: 1300 },
 };
 const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP });
 // كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
@@ -225,6 +286,7 @@ function renameUser(from, name, note) {
   rooms.forEach(r => {
     if (r.owner === from) r.owner = to;
     if (r.muted && Object.hasOwn(r.muted, from)) { r.muted[to] = r.muted[from]; delete r.muted[from]; }
+    if (r.kicked && Object.hasOwn(r.kicked, from)) { r.kicked[to] = r.kicked[from]; delete r.kicked[from]; }
   });
 }
 function renameRoom(from, to) {
@@ -292,14 +354,16 @@ function disconnect(key, msg) {
   c.res?.end();
   sendOnline();
 }
-const revoke = key => tokens.forEach((k, t) => k === key && tokens.delete(t));
+const revoke = key => tokens.forEach((v, t) => tokenKey(v) === key && tokens.delete(t));
 
 function login(res, key, welcome) {
+  const userTokens = [...tokens].filter(([, v]) => tokenKey(v) === key).sort((a, b) => (a[1]?.at || 0) - (b[1]?.at || 0));
+  while (userTokens.length >= 8) tokens.delete(userTokens.shift()[0]);
   const token = crypto.randomBytes(24).toString('base64url');
-  tokens.set(sha(token), key);
+  tokens.set(sha(token), { key, at: Date.now() });
   persist();
-  const { name, ban } = users.get(key);
-  send(res, 200, { token, id: key, name, ban: ban || null, welcome });
+  const { name, ban, av } = users.get(key);
+  send(res, 200, { token, id: key, name, av: av || 0, ban: ban || null, welcome });
 }
 
 // ---------- المسارات ----------
@@ -319,21 +383,27 @@ async function handle(req, res) {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
+  if (req.method === 'POST' && req.headers.origin && req.headers.host) {
+    try {
+      if (new URL(req.headers.origin).host !== req.headers.host) return fail(res, 'طلب غير مصرّح به', 403);
+    } catch { return fail(res, 'طلب غير مصرّح به', 403); }
+  }
+
   if (route === 'GET /api/avatar') {
     const data = users.get(url.searchParams.get('id'))?.avatar;
-    if (!data) return fail(res, 'ما في صورة', 404);
+    if (!data || !data.includes(',')) return fail(res, 'ما في صورة', 404);
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
     return res.end(Buffer.from(data.split(',')[1], 'base64'));
   }
 
-  if (req.method === 'GET' && pages[url.pathname]) {
+  if (req.method === 'GET' && Object.hasOwn(pages, url.pathname)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(fs.readFileSync(path.join(__dirname, pages[url.pathname])));
   }
 
   if (route === 'GET /api/events') {
-    const key = tokens.get(sha(url.searchParams.get('token')));
-    if (!key || users.get(key).ban) return fail(res, 'سجّل دخول من جديد', 401);
+    const key = tokenKey(tokens.get(sha(url.searchParams.get('token'))));
+    if (!key || !users.has(key) || users.get(key).ban) return fail(res, 'سجّل دخول من جديد', 401);
     let c = online.get(key);
     if (!c) online.set(key, c = { room: null });
     clearTimeout(c.timer);
@@ -356,15 +426,17 @@ async function handle(req, res) {
 
   // ----- المشرف -----
   if (url.pathname.startsWith('/api/admin/')) {
+    if (isBlocked('admin' + ip, 10) || isBlocked('admin-all', 60)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
     if (!same(req.headers['x-admin-key'] || '', encodeURIComponent(ADMIN_PASSWORD))) {
-      if (limited('admin' + ip, 10) || limited('admin-all', 60)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
+      hit('admin' + ip);
+      hit('admin-all');
       return fail(res, 'كلمة سر المشرف غلط', 401);
     }
     if (route === 'GET /api/admin/data') {
       return send(res, 200, {
         permanent: !!RURL, off, news, words: words.map(w => ({ id: w, name: w })),
-        rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k).name) })),
-        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
+        rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k) })),
+        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
@@ -429,7 +501,7 @@ async function handle(req, res) {
     } else if (route === 'POST /api/admin/word') {
       const word = clean(body.word, 30);
       if (body.remove) words = words.filter(w => w !== word);
-      else if (word.length < 2) return fail(res, 'اكتب كلمة');
+      else if (norm(word).replace(/[^\p{L}\p{N}]/gu, '').length < 2) return fail(res, 'اكتب كلمة صحيحة (حرفين على الأقل)');
       else if (!words.includes(word)) words.push(word);
     } else if (route === 'POST /api/admin/stop-music') {
       music.delete(body.name);
@@ -481,11 +553,11 @@ async function handle(req, res) {
 
   // ----- من هنا لازم تسجيل دخول -----
   const token = String(req.headers.authorization || '');
-  const key = tokens.get(sha(token));
-  if (!key) return fail(res, 'سجّل دخول من جديد', 401);
+  const key = tokenKey(tokens.get(sha(token)));
+  if (!key || !users.has(key)) return fail(res, 'سجّل دخول من جديد', 401);
   const user = users.get(key);
 
-  if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, ban: user.ban || null });
+  if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
   const body = await readBody(req);
@@ -506,6 +578,15 @@ async function handle(req, res) {
   }
   if (user.ban) return fail(res, 'حسابك مبند', 403);
 
+  if (route === 'POST /api/change-password') {
+    if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
+    const cur = String(body.current ?? ''), next = String(body.next ?? '');
+    if (!(await checkPassword(user, cur))) return fail(res, 'كلمة السر الحالية غلط', 401);
+    if (!strong(next)) return fail(res, STRONG_MSG);
+    await setPassword(user, next);
+    revoke(key);
+    return login(res, key);
+  }
   if (route === 'POST /api/rename') {
     if (limited('rename' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     if (Date.now() - (user.renamedAt || 0) < 600000) return fail(res, 'بتقدر تغير اسمك مرة كل 10 دقايق');
@@ -564,7 +645,8 @@ async function handle(req, res) {
     } else {
       const r = rooms.get(room);
       if (!r || (r.private && !r.private.includes(key))) return fail(res, 'الغرفة غير موجودة');
-      if (!user.admin && Date.now() - (r.kicked?.[key] || 0) < 300000) return fail(res, 'انطردت من هالغرفة، استنى 5 دقايق', 403);
+      if (c.room === room) return send(res, 200, {});
+      if (!user.admin && r.kicked && Object.hasOwn(r.kicked, key) && Date.now() - r.kicked[key] < 300000) return fail(res, 'انطردت من هالغرفة، استنى 5 دقايق', 403);
       if (r.password && !same(r.password, password)) return fail(res, 'كلمة سر الغرفة غلط', 401);
       if (!inRoom(room).includes(key) && inRoom(room).length >= 8) return fail(res, 'الغرفة ممتلئة (8 أشخاص)');
     }
@@ -586,7 +668,7 @@ async function handle(req, res) {
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, at: Date.now() };
     const past = [...(history.get(c.room) || []), msg].slice(-50);
     let images = 0;
     for (let i = past.length - 1; i >= 0; i--) if (past[i].image && ++images > 8) past.splice(i, 1);
@@ -604,7 +686,8 @@ async function handle(req, res) {
       if (limited('music' + key, 6)) return fail(res, 'على مهلك شوي', 429);
       const q = clean(body.q, 200);
       if (!q) return fail(res, 'اكتب اسم الأغنية');
-      if (!q.includes('http') && isBad(q)) return punish(res, key, 'طلب أغنية');
+      const isPureYtUrl = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be|music\.youtube\.com)\/\S+$/i.test(q);
+      if (!isPureYtUrl && isBad(q)) return punish(res, key, 'طلب أغنية');
       const song = await findSong(q);
       if (song.error) return fail(res, song.error);
       if (c.room !== room) return send(res, 200, {});
@@ -614,11 +697,12 @@ async function handle(req, res) {
     return send(res, 200, {});
   }
   if (route === 'POST /api/call') {
-    const to = body.target;
+    const to = typeof body.target === 'string' ? body.target : '';
     if (off.calls) return fail(res, OFF_MSG, 403);
     if (limited('call' + key, 6)) return fail(res, 'على مهلك شوي', 429);
-    if (to === key || !online.has(to)) return fail(res, 'مش متصل هلأ');
-    if (rings.has(to) || [...rings.values()].some(r => r.from === key)) return fail(res, 'في مكالمة عم ترن');
+    const targetConn = online.get(to);
+    if (to === key || !targetConn?.res || targetConn.res.writableEnded) return fail(res, 'مش متصل هلأ');
+    if (rings.has(key) || rings.has(to) || [...rings.values()].some(r => r.from === key || r.from === to)) return fail(res, 'في مكالمة عم ترن');
     rings.set(to, { from: key, timer: setTimeout(() => endRing(to, 'ما رد'), 30000) });
     push(to, { type: 'ring', who: person(key) });
     push(key, { type: 'calling', who: person(to) });
@@ -633,7 +717,8 @@ async function handle(req, res) {
     if (!ring) return fail(res, 'المكالمة خلصت');
     const from = ring.from;
     endRing(key, body.accept ? '' : 'رفض المكالمة');
-    if (body.accept && online.has(from)) {
+    const fromConn = online.get(from);
+    if (body.accept && !off.calls && fromConn?.res && !fromConn.res.writableEnded) {
       const room = '📞 ' + crypto.randomBytes(5).toString('hex');
       leaveRoom(from);
       leaveRoom(key);
@@ -644,9 +729,9 @@ async function handle(req, res) {
     return send(res, 200, {});
   }
   if (route === 'POST /api/mod') { // صاحب الغرفة أو الأدمن
-    const room = c.room, r = rooms.get(room), target = body.target;
+    const room = c.room, r = rooms.get(room), target = typeof body.target === 'string' ? body.target : '';
     if (!r || (r.owner !== key && !user.admin)) return fail(res, 'ما عندك صلاحية', 403);
-    if (target === key || online.get(target)?.room !== room) return fail(res, 'مش موجود بالغرفة');
+    if (target === key || online.get(target)?.room !== room || !users.has(target)) return fail(res, 'مش موجود بالغرفة');
     if (users.get(target).admin) return fail(res, 'هاد أدمن، ما بتقدر عليه', 403);
     if (body.action === 'kick') {
       r.kicked = { ...r.kicked, [target]: Date.now() };
@@ -655,12 +740,16 @@ async function handle(req, res) {
     } else if (body.action === 'chat' || body.action === 'voice') {
       r.muted = { ...r.muted, [target]: { ...r.muted?.[target], [body.action]: body.on ? untilOf(body.minutes) : false } };
       refresh(target);
-    }
+    } else return fail(res, 'إجراء غير صالح');
     persist();
     return send(res, 200, {});
   }
   if (route === 'POST /api/signal') {
-    if (c.room && online.get(body.to)?.room === c.room) push(body.to, { type: 'signal', from: key, data: body.data });
+    if (limited('sig' + key, 240)) return fail(res, 'على مهلك شوي', 429);
+    const to = typeof body.to === 'string' ? body.to : '';
+    if (c.room && to && to !== key && online.get(to)?.room === c.room && body.data && typeof body.data === 'object' && !Array.isArray(body.data) && (body.data.description || body.data.candidate)) {
+      push(to, { type: 'signal', from: key, data: body.data });
+    }
     return send(res, 200, {});
   }
   fail(res, 'غير موجود', 404);

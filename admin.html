@@ -12,11 +12,15 @@
   button { background: #7f56d9; cursor: pointer; margin-inline-end: 6px; }
   button.danger { background: #d92d20; }
   button.alt { background: #3b4759; }
+  nav#tabs button:not(.on) { background: #283446; }
   .card { background: #182230; border: 1px solid #344054; border-radius: 14px; padding: 12px; margin: 8px 0; overflow-wrap: anywhere; }
   dialog { background: #182230; color: #fff; border: 1px solid #d92d20; border-radius: 16px; width: min(440px, 92vw); }
   dialog input, dialog textarea { width: 100%; }
   .warn { color: #fdb022; }
   select { font: inherit; padding: 10px; border-radius: 10px; background: #283446; color: #fff; border: 0; }
+  #stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  #stats span { background: #182230; border: 1px solid #344054; border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+  #userSearch { width: 100%; margin: 8px 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -27,6 +31,7 @@
   <button>دخول / تحديث</button>
 </form>
 <p id="err" class="warn"></p>
+<div id="stats" hidden></div>
 <nav id="tabs" hidden>
   <button data-tab="users">👤 المستخدمين</button>
   <button data-tab="rooms">🚪 الغرف</button>
@@ -62,7 +67,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let data = null, tab = 'users', banId = null;
+let data = null, tab = 'users', banId = null, searchQ = '';
 
 function el(tag, text, parent, cls) {
   const e = document.createElement(tag);
@@ -72,19 +77,30 @@ function el(tag, text, parent, cls) {
   return e;
 }
 async function api(path, body) {
+  const headers = { 'x-admin-key': encodeURIComponent($('key').value) };
+  if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch('/api/admin/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'x-admin-key': encodeURIComponent($('key').value) },
+    headers,
     body: body && JSON.stringify(body),
   });
-  const json = await r.json();
-  if (!r.ok) throw new Error(json.error);
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(json.error || 'خطأ في الاتصال (' + r.status + ')');
   return json;
 }
 async function load() {
   try {
     data = await api('data');
     $('tabs').hidden = false;
+    $('stats').hidden = false;
+    const onlineCount = data.users.filter(u => u.online).length;
+    $('stats').replaceChildren();
+    for (const txt of [
+      '👤 ' + data.users.length + ' حساب',
+      '🟢 ' + onlineCount + ' متصل',
+      '🚪 ' + data.rooms.length + ' غرفة',
+      '🛠️ ' + data.tickets.length + ' تذكرة',
+    ]) el('span', txt, $('stats'));
     $('err').textContent = data.permanent ? '' : '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.';
     render();
   } catch (e) { $('err').textContent = e.message; }
@@ -96,6 +112,7 @@ async function run(path, body) {
 function render() {
   const out = $('out');
   out.replaceChildren();
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
   if (tab === 'features') {
     const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة', chat: '💬 الكتابة بالشات (طفّيها = ميوت للكل)', voice: '🎙️ المايك (طفّيها = ميوت صوت للكل)' };
     for (const [name, label] of Object.entries(names)) {
@@ -106,7 +123,14 @@ function render() {
     }
     return;
   }
-  const list = data[tab];
+  let list = data[tab];
+  if (tab === 'users') {
+    const s = el('input', '', out);
+    s.id = 'userSearch';
+    s.placeholder = '🔍 ابحث عن مستخدم بالاسم أو الغرفة...';
+    s.value = searchQ;
+    s.oninput = () => { searchQ = s.value; renderUsersOnly(); };
+  }
   if (tab === 'news') {
     const c = el('div', '', out, 'card');
     const kind = el('select', '', c);
@@ -119,45 +143,21 @@ function render() {
     const c = el('div', '', out, 'card');
     el('div', 'في قائمة جاهزة، وهون بتزيد كلمات من عندك. اللي بيكتبها بينحظر.', c);
     const word = el('input', '', c);
-    el('button', 'إضافة', c).onclick = () => word.value.trim() && run('word', { word: word.value });
+    word.placeholder = 'اكتب كلمة ممنوعة...';
+    const addWord = () => word.value.trim() && run('word', { word: word.value });
+    word.onkeydown = e => e.key === 'Enter' && addWord();
+    el('button', 'إضافة', c).onclick = addWord;
+  }
+  if (tab === 'users') {
+    const listBox = el('div', '', out);
+    listBox.id = 'userList';
+    renderUsersOnly();
+    return;
   }
   if (!list.length) el('p', 'ما في شي لسا', out);
   for (const item of list) {
     const c = el('div', '', out, 'card');
-    if (tab === 'users') {
-      el('b', (item.online ? '🟢 ' : '⚪ ') + (item.admin ? '🛡️ ' : '') + item.name, c);
-      el('div', '', c);
-      el('button', '✏️ تغيير الاسم', c, 'alt').onclick = () => {
-        const name = prompt('الاسم الجديد (بالعربي):', item.name);
-        if (name) run('rename-user', { id: item.id, name });
-      };
-      el('div', '🪙 ' + item.coins + ' قطعة ذهبية', c);
-      el('button', '🪙 اعطيه قطع', c, 'alt').onclick = () => {
-        const amount = prompt('كم قطعة؟ (رقم سالب بيسحب)', '100');
-        if (amount) run('coins', { id: item.id, amount });
-      };
-      el('button', item.admin ? 'سحب الأدمن' : '🛡️ اعطيه أدمن', c, 'alt').onclick = () => run('role', { id: item.id, on: !item.admin });
-      if (item.hasAvatar) el('button', 'حذف صورته', c, 'alt').onclick = () => run('remove-avatar', { id: item.id });
-      if (item.room) el('div', 'بالغرفة: ' + item.room, c);
-      if (item.ban) {
-        el('div', '🚫 مبند: ' + item.ban.reason + (item.ban.until ? ' (لحد ' + new Date(item.ban.until).toLocaleString('ar') + ')' : ' (دائم)'), c, 'warn');
-        el('button', 'فك البند', c).onclick = () => run('unban', { id: item.id });
-      } else {
-        el('button', 'بند', c, 'danger').onclick = () => {
-          banId = item.id;
-          $('banName').textContent = item.name;
-          $('reason').value = $('message').value = $('banErr').textContent = '';
-          $('banBox').showModal();
-        };
-      }
-      if (item.room) el('button', '👢 كيك', c, 'danger').onclick = () => run('kick', { id: item.id });
-      el('button', item.muteChat ? '💬 فك ميوت الشات' : '🔇 ميوت شات', c, 'alt').onclick = () => item.muteChat ? run('mute', { id: item.id, kind: 'chat', on: false }) : askMute(item, 'chat');
-      el('button', item.muteVoice ? '🎙️ فك ميوت الصوت' : '🔇 ميوت صوت', c, 'alt').onclick = () => item.muteVoice ? run('mute', { id: item.id, kind: 'voice', on: false }) : askMute(item, 'voice');
-      el('button', 'تغيير كلمة سره', c, 'alt').onclick = () => {
-        const password = prompt('كلمة السر الجديدة (10 خانات أو أكثر، حرف ورقم ورمز):');
-        if (password) run('reset', { id: item.id, password });
-      };
-    } else if (tab === 'rooms') {
+    if (tab === 'rooms') {
       el('b', item.name, c);
       el('div', 'كلمة السر: ' + (item.password || 'بدون'), c);
       el('div', 'صاحبها: ' + (item.owner || 'غير معروف'), c);
@@ -182,8 +182,53 @@ function render() {
       for (const m of item.messages) el('div', (m.from === 'admin' ? 'أنت: ' : 'المستخدم: ') + m.text, c);
       const input = el('input', '', c);
       input.placeholder = 'ردك';
-      el('button', 'رد', c).onclick = () => input.value.trim() && run('reply', { id: item.id, text: input.value });
+      const sendReply = () => input.value.trim() && run('reply', { id: item.id, text: input.value });
+      input.onkeydown = e => e.key === 'Enter' && sendReply();
+      el('button', 'رد', c).onclick = sendReply;
     }
+  }
+}
+function renderUsersOnly() {
+  const box = $('userList');
+  if (!box || !data) return;
+  box.replaceChildren();
+  const q = searchQ.trim().toLowerCase();
+  const users = q ? data.users.filter(u => u.name.toLowerCase().includes(q) || (u.room || '').toLowerCase().includes(q)) : data.users;
+  if (!users.length) { el('p', 'ما في مستخدمين مطابقين', box); return; }
+  for (const item of users) {
+    const c = el('div', '', box, 'card');
+    el('b', (item.online ? '🟢 ' : '⚪ ') + (item.admin ? '🛡️ ' : '') + item.name + (item.fx ? ' [' + item.fx + ']' : ''), c);
+    el('div', '', c);
+    el('button', '✏️ تغيير الاسم', c, 'alt').onclick = () => {
+      const name = prompt('الاسم الجديد (بالعربي):', item.name);
+      if (name) run('rename-user', { id: item.id, name });
+    };
+    el('div', '🪙 ' + item.coins + ' قطعة ذهبية', c);
+    el('button', '🪙 اعطيه قطع', c, 'alt').onclick = () => {
+      const amount = prompt('كم قطعة؟ (رقم سالب بيسحب)', '100');
+      if (amount) run('coins', { id: item.id, amount });
+    };
+    el('button', item.admin ? 'سحب الأدمن' : '🛡️ اعطيه أدمن', c, 'alt').onclick = () => run('role', { id: item.id, on: !item.admin });
+    if (item.hasAvatar) el('button', 'حذف صورته', c, 'alt').onclick = () => run('remove-avatar', { id: item.id });
+    if (item.room) el('div', 'بالغرفة: ' + item.room, c);
+    if (item.ban) {
+      el('div', '🚫 مبند: ' + item.ban.reason + (item.ban.until ? ' (لحد ' + new Date(item.ban.until).toLocaleString('ar') + ')' : ' (دائم)'), c, 'warn');
+      el('button', 'فك البند', c).onclick = () => run('unban', { id: item.id });
+    } else {
+      el('button', 'بند', c, 'danger').onclick = () => {
+        banId = item.id;
+        $('banName').textContent = item.name;
+        $('reason').value = $('message').value = $('banErr').textContent = '';
+        $('banBox').showModal();
+      };
+    }
+    if (item.room) el('button', '👢 كيك', c, 'danger').onclick = () => run('kick', { id: item.id });
+    el('button', item.muteChat ? '💬 فك ميوت الشات' : '🔇 ميوت شات', c, 'alt').onclick = () => item.muteChat ? run('mute', { id: item.id, kind: 'chat', on: false }) : askMute(item, 'chat');
+    el('button', item.muteVoice ? '🎙️ فك ميوت الصوت' : '🔇 ميوت صوت', c, 'alt').onclick = () => item.muteVoice ? run('mute', { id: item.id, kind: 'voice', on: false }) : askMute(item, 'voice');
+    el('button', 'تغيير كلمة سره', c, 'alt').onclick = () => {
+      const password = prompt('كلمة السر الجديدة (10 خانات أو أكثر، حرف ورقم ورمز):');
+      if (password) run('reset', { id: item.id, password });
+    };
   }
 }
 $('f').onsubmit = e => { e.preventDefault(); load(); };

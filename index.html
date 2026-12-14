@@ -8,7 +8,8 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, sans-serif; background: radial-gradient(circle at top, #2b2157, #0c111d 60%) fixed; color: #f2f4f7; }
   main { max-width: 560px; margin: auto; padding: 16px; }
-  header { display: flex; justify-content: space-between; align-items: center; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #who:not([hidden]) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .card { background: #182230; border: 1px solid #344054; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
   input, button { font: inherit; border: 0; border-radius: 12px; padding: 12px; color: #fff; }
   input { width: 100%; background: #283446; margin-bottom: 8px; }
@@ -70,6 +71,15 @@
   body.light .tabs { background: #eaecf0; }
   body.light .tabs button:not(.on) { color: #101828; }
   body.light #err { color: #b42318; }
+  body.light dialog { background: #fff; color: #101828; border-color: #d0d5dd; }
+  body.light #bar, body.light #emojiPanel { background: #eaecf0; }
+  body.light #people .person { background: #eaecf0; color: #101828; }
+  body.light .fx-glow { color: #026aa2; text-shadow: 0 0 6px #53b1fd88; }
+  body.light .fx-gold { color: #b54708; text-shadow: 0 0 6px #fdb02288; }
+  body.light .fx-ice { color: #0e7490; text-shadow: 0 0 8px #67e8f9aa; }
+  body.light .fx-neon { color: #9d174d; text-shadow: 0 0 6px #f472b699, 0 0 12px #22d3ee88; }
+  body.light .fx-shadow { color: #1f2937; text-shadow: 0 0 6px #dc262699; }
+  body.light .fx-dragon .dr-name { filter: drop-shadow(0 0 4px rgba(255, 100, 0, .55)) drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
   main:has(#room:not([hidden])) { max-width: 900px; }
   #people { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 12px 0; }
   #people .person { flex-direction: column; justify-content: center; text-align: center; margin: 0; padding: 18px 8px; min-height: 170px; background: #111214; color: #fff; border: 3px solid transparent; border-radius: 14px; }
@@ -95,17 +105,79 @@
   #banned { border-color: #d92d20; }
   #err { color: #fda29b; min-height: 1.4em; }
   .fx-glow { text-shadow: 0 0 6px #53b1fd, 0 0 14px #53b1fd; }
-  .fx-gold { color: #fdb022; text-shadow: 0 0 8px #fdb022aa; font-weight: bold; }
-  .fx-rainbow { background: linear-gradient(90deg, #f66, #fc3, #6f6, #3cf, #c6f, #f66) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: rb 3s linear infinite; }
+  .fx-gold { background: linear-gradient(110deg, #b54708, #fdb022 35%, #fff5cc 50%, #fdb022 65%, #b54708); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: bold; filter: drop-shadow(0 0 6px #fdb02288); animation: shine 3.2s linear infinite; }
+  .fx-rainbow { background: linear-gradient(90deg, #f66, #fc3, #6f6, #3cf, #c6f, #f66) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: bold; animation: rb 3s linear infinite; }
   @keyframes rb { to { background-position: 200% 0; } }
-  .fx-dragon { position: relative; display: inline-block; padding: 0 20px; color: #fdb022; font-weight: bold; }
-  .fx-dragon::after { content: '🐉'; position: absolute; font-size: 16px; line-height: 1; transform: translate(-50%, -50%); animation: dx 2s ease-in-out infinite alternate, dy 2s ease-in-out -1s infinite alternate; }
-  @keyframes dx { from { left: 0; } to { left: 100%; } }
-  @keyframes dy { from { top: -2px; } to { top: calc(100% + 2px); } }
+  @keyframes shine { to { background-position: -220% 0; } }
+
+  .fx-fire { background: linear-gradient(0deg, #ff3b00 0%, #ff8c00 45%, #ffe066 85%, #fff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: bold; animation: fireFlicker 1.1s ease-in-out infinite alternate; }
+  @keyframes fireFlicker {
+    0% { filter: drop-shadow(0 0 4px #ff4d00) drop-shadow(0 -2px 6px #ff9900aa); }
+    50% { filter: drop-shadow(0 0 8px #ff2a00) drop-shadow(0 -4px 10px #ffcc00cc); }
+    100% { filter: drop-shadow(0 0 6px #ff6a00) drop-shadow(0 -3px 8px #ffaa00bb); }
+  }
+
+  .fx-ice { background: linear-gradient(110deg, #67e8f9, #e0f2fe 40%, #ffffff 50%, #38bdf8 65%, #67e8f9); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: bold; filter: drop-shadow(0 0 7px #38bdf8bb); animation: shine 2.8s linear infinite; }
+
+  .fx-neon { position: relative; display: inline-block; padding: 1px 10px; border-radius: 999px; font-weight: bold; color: #f0abfc; border: 1px solid #22d3ee99; background: #0f172a66; text-shadow: 0 0 6px #e879f9, 0 0 14px #22d3ee; box-shadow: 0 0 10px #22d3ee55, inset 0 0 8px #e879f944; animation: neonPulse 1.8s ease-in-out infinite alternate; }
+  @keyframes neonPulse {
+    from { box-shadow: 0 0 8px #22d3ee55, inset 0 0 6px #e879f944; border-color: #22d3ee99; }
+    to { box-shadow: 0 0 16px #e879f9aa, inset 0 0 10px #22d3ee77; border-color: #e879f9cc; }
+  }
+
+  .fx-royal { position: relative; display: inline-block; padding: 1px 12px; font-weight: bold; background: linear-gradient(110deg, #c084fc, #f472b6 30%, #fef08a 50%, #a855f7 70%, #c084fc); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 7px #a855f7aa); animation: shine 2.6s linear infinite; }
+  .fx-royal::before, .fx-royal::after { content: '✦'; position: absolute; font-size: 11px; color: #fde047; text-shadow: 0 0 6px #fde047; pointer-events: none; animation: twinkle 1.4s ease-in-out infinite alternate; }
+  .fx-royal::before { right: 0; top: -2px; }
+  .fx-royal::after { left: 0; bottom: -2px; animation-delay: .7s; }
+  @keyframes twinkle { from { opacity: .35; transform: scale(.75) rotate(0deg); } to { opacity: 1; transform: scale(1.2) rotate(45deg); } }
+
+  .fx-galaxy { position: relative; display: inline-block; padding: 2px 14px; border-radius: 999px; font-weight: bold; background: linear-gradient(120deg, #1e1b4b, #4c1d95, #0f766e, #312e81); background-size: 260% 260%; color: #f5f3ff; border: 1px solid #818cf888; text-shadow: 0 0 8px #38bdf8, 0 0 14px #c084fc; box-shadow: 0 0 14px #6366f166; animation: galaxyMove 5s ease infinite; white-space: nowrap; }
+  .fx-galaxy::before, .fx-galaxy::after { content: '✧'; position: absolute; font-size: 10px; color: #bae6fd; pointer-events: none; animation: twinkle 1.6s ease-in-out infinite alternate; }
+  .fx-galaxy::before { right: 4px; top: -4px; }
+  .fx-galaxy::after { left: 4px; bottom: -4px; animation-delay: .8s; }
+  @keyframes galaxyMove { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+  .fx-lightning { position: relative; display: inline-block; padding: 1px 16px; font-weight: 800; background: linear-gradient(90deg, #38bdf8, #e0f2fe, #818cf8, #ffffff, #38bdf8); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 8px #38bdf8cc); animation: shine 1.8s linear infinite; white-space: nowrap; }
+  .fx-lightning::before, .fx-lightning::after { content: '⚡'; position: absolute; top: 50%; font-size: 12px; pointer-events: none; animation: zap 1.1s steps(2, end) infinite; }
+  .fx-lightning::before { right: 0; }
+  .fx-lightning::after { left: 0; animation-delay: .55s; }
+  @keyframes zap { 0% { opacity: .35; transform: translateY(-50%) scale(.9); filter: drop-shadow(0 0 2px #38bdf8); } 50% { opacity: 1; transform: translateY(-55%) scale(1.2); filter: drop-shadow(0 0 10px #fff); } 100% { opacity: .5; transform: translateY(-50%) scale(1); } }
+
+  .fx-sakura { position: relative; display: inline-block; padding: 2px 16px; border-radius: 999px; font-weight: bold; background: linear-gradient(110deg, #fbcfe8, #f472b6 45%, #fff1f2 60%, #f472b6); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 7px #f472b6aa); animation: shine 3s linear infinite; white-space: nowrap; }
+  .fx-sakura::before, .fx-sakura::after { content: '🌸'; position: absolute; font-size: 11px; pointer-events: none; animation: petal 2.2s ease-in-out infinite alternate; }
+  .fx-sakura::before { right: 0; top: -2px; }
+  .fx-sakura::after { left: 0; bottom: -2px; animation-delay: 1.1s; }
+  @keyframes petal { from { transform: translateY(0) rotate(-15deg); opacity: .75; } to { transform: translateY(-3px) rotate(25deg); opacity: 1; } }
+
+  .fx-shadow { position: relative; display: inline-block; padding: 1px 10px; border-radius: 8px; font-weight: bold; color: #fca5a5; background: radial-gradient(ellipse at center, #450a0a88, #000000cc); border: 1px solid #dc262666; text-shadow: 0 0 8px #ef4444, 0 0 18px #991b1b; animation: shadowBreath 2.2s ease-in-out infinite alternate; }
+  @keyframes shadowBreath {
+    from { box-shadow: 0 0 6px #991b1b88; }
+    to { box-shadow: 0 0 16px #ef4444bb, 0 0 28px #7f1d1d88; }
+  }
+
+  .fx-phoenix { position: relative; display: inline-block; padding: 2px 22px; font-weight: 800; background: linear-gradient(90deg, #fbbf24, #f97316, #ef4444, #fde047, #fbbf24); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 8px #f97316cc); animation: shine 2s linear infinite; }
+  .fx-phoenix::before, .fx-phoenix::after { content: '🪽'; position: absolute; top: 50%; font-size: 15px; pointer-events: none; filter: drop-shadow(0 0 6px #fb923c); }
+  .fx-phoenix::before { right: 0; transform-origin: left center; animation: wingR .75s ease-in-out infinite alternate; }
+  .fx-phoenix::after { left: 0; transform-origin: right center; animation: wingL .75s ease-in-out infinite alternate; }
+  @keyframes wingR { from { transform: translateY(-50%) rotate(-14deg) scale(.95); } to { transform: translateY(-56%) rotate(16deg) scale(1.12); } }
+  @keyframes wingL { from { transform: translateY(-50%) scaleX(-1) rotate(-14deg) scale(.95); } to { transform: translateY(-56%) scaleX(-1) rotate(16deg) scale(1.12); } }
+
+  .fx-dragon { position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 3px 18px; margin: 2px 6px; vertical-align: middle; isolation: isolate; white-space: nowrap; }
+  .fx-dragon .dr-name { position: relative; z-index: 1; font-weight: 800; background: linear-gradient(120deg, #fff3b0 0%, #ffb703 28%, #fb5607 55%, #ffd166 80%, #fff3b0 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px rgba(255, 115, 0, .8)) drop-shadow(0 1px 2px rgba(0, 0, 0, .9)); animation: shine 2.8s linear infinite; }
+  .fx-dragon canvas { position: absolute; pointer-events: none; left: -24px; top: -18px; width: calc(100% + 48px); height: calc(100% + 36px); }
+  .fx-dragon .dr-back { z-index: 0; }
+  .fx-dragon .dr-front { z-index: 2; }
   #emojiPanel { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; background: #283446; border-radius: 12px; padding: 6px; max-height: 160px; overflow-y: auto; margin-top: 6px; }
   #emojiPanel button { background: none; padding: 4px; font-size: 22px; }
   #shopList .person > span { flex: 1; }
   #shopMsg { color: #fda29b; min-height: 1.4em; }
+  #shopPreview { background: #0f172a; border: 1px solid #344054; border-radius: 12px; padding: 12px; margin: 8px 0; }
+  body.light #shopPreview { background: #eaecf0; border-color: #d0d5dd; }
+  .ts { color: #98a2b3; font-size: 11px; margin-inline-start: 6px; }
+  #connBadge { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #283446; }
+  body.light #connBadge { background: #eaecf0; color: #101828; }
+  #imgModal { max-width: 94vw; max-height: 92vh; padding: 8px; }
+  #imgModal img { max-width: 88vw; max-height: 78vh; border-radius: 10px; display: block; margin: 0 auto 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -126,9 +198,14 @@
   <dialog id="shop">
     <h3>🛒 المتجر</h3>
     <p>🪙 معك <b id="coins">0</b> قطعة ذهبية <small>(بتاخد قطعة كل دقيقة وإنت متصل)</small></p>
+    <div id="shopPreview"><small>المعاينة الحالية: </small><span id="shopPrevName"></span></div>
     <div id="shopList" style="text-align:right"></div>
     <p id="shopMsg"></p>
     <button id="shopClose" class="alt">إغلاق</button>
+  </dialog>
+  <dialog id="imgModal">
+    <img id="imgModalPic" alt="صورة">
+    <button id="imgModalClose" class="alt">إغلاق</button>
   </dialog>
   <dialog id="durBox">
     <h3 id="durTitle"></h3>
@@ -138,7 +215,7 @@
     </div>
   </dialog>
   <header>
-    <h2>💬 سوالف</h2>
+    <h2>💬 سوالف <span id="connBadge" hidden></span></h2>
     <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <button class="alt" id="shopBtn" title="المتجر">🛒</button> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
   </header>
   <div id="err"></div>
@@ -150,6 +227,10 @@
     <label>اسمك</label>
     <input id="newName" maxlength="20">
     <button id="saveName">حفظ الاسم</button>
+    <label>تغيير كلمة السر</label>
+    <input id="curPw" type="password" placeholder="كلمة السر الحالية" maxlength="50">
+    <input id="newPw" type="password" placeholder="كلمة السر الجديدة (10+ حرف ورقم ورمز)" maxlength="50">
+    <button id="savePw" class="alt">تحديث كلمة السر</button>
     <p id="setMsg"></p>
     <h4>🎨 المظهر</h4>
     <div class="row">
@@ -157,6 +238,7 @@
       <button class="alt" data-theme="black">⚫ أسود</button>
       <button class="alt" data-theme="light">⚪ أبيض</button>
     </div>
+    <label><input type="checkbox" id="sfxToggle">أصوات التنبيه</label>
     <h4>🔊 الصوت</h4>
     <label>صوت الناس: <b id="outValue"></b></label>
     <input id="outVol" type="range" min="0" max="100">
@@ -203,6 +285,7 @@
     <div id="newsBox" hidden><h3>📢 الأخبار</h3><div id="news"></div></div>
     <div id="onlineBox" hidden><h3>🟢 المتصلين</h3><div id="online"></div></div>
     <h3>الغرف</h3>
+    <input id="roomSearch" placeholder="🔍 ابحث عن غرفة..." maxlength="30" hidden>
     <div id="rooms"></div>
     <form id="createForm">
       <input id="roomName" placeholder="اسم غرفة جديدة" maxlength="30">
@@ -267,21 +350,23 @@ let me = null, token = null, es = null, room = null, stream = null, screen = nul
 let song = null, songOff = false, chatMuted = false, voiceMuted = false;
 const silenced = new Set();
 let queue = Promise.resolve(), outbox = Promise.resolve();
-let off = {}, onlineList = [], mine = {}, registering = false, raw = null, gain = null;
-const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true };
+let off = {}, onlineList = [], roomListCache = [], mine = {}, registering = false, raw = null, rawSource = null, gain = null;
+const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true, sfx: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch {}
 const info = new Map(), peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
 const store = v => { token = v; try { v ? localStorage.setItem('token', v) : localStorage.removeItem('token'); } catch {} };
 
 async function api(path, body) {
+  const headers = token ? { Authorization: token } : {};
+  if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch(path, {
     method: body ? 'POST' : 'GET',
-    headers: token ? { Authorization: token } : {},
+    headers,
     body: body && JSON.stringify(body),
   });
-  const data = await r.json();
-  if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || 'خطأ في الاتصال'), { status: r.status });
   return data;
 }
 const act = async (path, body) => {
@@ -302,21 +387,42 @@ function line(box, text, mine) {
 }
 function show(view) {
   for (const id of ['auth', 'banned', 'lobby', 'room']) $(id).hidden = id !== view;
-  $('who').hidden = $('support').hidden = view === 'auth';
+  $('who').hidden = $('support').hidden = $('connBadge').hidden = view === 'auth';
   if (view === 'auth' || view === 'banned') { $('settings').hidden = true; stopRing(); }
+}
+function setConn(ok) {
+  $('connBadge').textContent = ok ? '🟢 متصل' : '🟡 إعادة اتصال...';
+}
+function chime(freq = 660, dur = 0.08) {
+  if (!prefs.sfx || !ac || ac.state !== 'running' || deaf) return;
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.035, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g).connect(ac.destination);
+    o.start();
+    o.stop(ac.currentTime + dur);
+  } catch {}
 }
 
 // ---------- الدخول ----------
 function start(user) {
   me = user;
-  $('myName').textContent = user.name;
-  showAvatar(user.id, 0);
+  applyFx($('myName'), user.name, wallet.fx || '');
+  showAvatar(user.id, user.av || 0);
   $('err').textContent = '';
   if (user.ban) return banned(user.ban);
   show('lobby');
+  setConn(false);
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
-  es.onmessage = e => { queue = queue.then(() => handle(JSON.parse(e.data))).catch(console.error); };
-  es.onerror = () => { if (es?.readyState === EventSource.CLOSED) { es = null; cleanupRoom(); setTimeout(resume, 3000); } };
+  es.onopen = () => setConn(true);
+  es.onmessage = e => { setConn(true); queue = queue.then(() => handle(JSON.parse(e.data))).catch(console.error); };
+  es.onerror = () => {
+    setConn(false);
+    if (es?.readyState === EventSource.CLOSED) { es = null; cleanupRoom(); setTimeout(resume, 3000); }
+  };
 }
 let device = '';
 try { device = localStorage.getItem('device') || crypto.randomUUID(); localStorage.setItem('device', device); } catch {}
@@ -369,23 +475,28 @@ $('auth').oninput = () => {
 };
 
 // ---------- الصور ----------
-function shrink(file, size, square) {
+function shrink(file, size, square, maxLen = 380000) {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file);
-    img.onerror = reject;
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
     img.onload = () => {
-      const c = document.createElement('canvas');
-      const side = Math.min(img.width, img.height), scale = Math.min(1, size / Math.max(img.width, img.height));
-      c.width = square ? size : Math.round(img.width * scale);
-      c.height = square ? size : Math.round(img.height * scale);
-      const g = c.getContext('2d');
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, c.width, c.height);
-      if (square) g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-      else g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      let q = 0.8, data = c.toDataURL('image/jpeg', q);
-      while (data.length > 380000 && q > 0.3) data = c.toDataURL('image/jpeg', q -= 0.1);
+      let s = size;
+      const encode = (dim, q) => {
+        const c = document.createElement('canvas');
+        const side = Math.min(img.width, img.height), scale = Math.min(1, dim / Math.max(img.width, img.height));
+        c.width = square ? dim : Math.max(1, Math.round(img.width * scale));
+        c.height = square ? dim : Math.max(1, Math.round(img.height * scale));
+        const g = c.getContext('2d');
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, c.width, c.height);
+        if (square) g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, dim, dim);
+        else g.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', q);
+      };
+      let q = 0.82, data = encode(s, q);
+      while (data.length > maxLen && q > 0.25) data = encode(s, q -= 0.1);
+      if (data.length > maxLen) data = encode(Math.round(s * 0.75), 0.5);
       resolve(data);
     };
     img.src = url;
@@ -393,42 +504,347 @@ function shrink(file, size, square) {
 }
 const avatarUrl = (id, av) => '/api/avatar?id=' + encodeURIComponent(id) + '&v=' + av;
 function showAvatar(id, av) {
+  if (!av) { $('myAvatar').textContent = '📷'; return; }
   const img = new Image();
-  img.onload = () => { $('myAvatar').textContent = ''; img.style.cssText = 'width:100%;height:100%;border-radius:50%'; $('myAvatar').replaceChildren(img); };
+  img.onload = () => { img.style.cssText = 'width:100%;height:100%;border-radius:50%'; $('myAvatar').replaceChildren(img); };
   $('myAvatar').textContent = '📷';
-  img.src = avatarUrl(id, av || Date.now());
+  img.src = avatarUrl(id, av);
 }
-async function pick(input, size, square, path) {
+async function pick(input, size, square, path, maxLen) {
   const file = input.files[0];
   input.value = '';
   if (!file) return;
-  try { return await act(path, { image: await shrink(file, size, square) }); }
+  try { return await act(path, { image: await shrink(file, size, square, maxLen) }); }
   catch { $('err').textContent = 'ما قدرت أقرأ الصورة'; }
 }
 $('myAvatar').onclick = () => $('avatarFile').click();
-$('avatarFile').onchange = async () => { const r = await pick($('avatarFile'), 128, true, '/api/avatar'); if (r) showAvatar(me.id, r.av); };
-$('picBtn').onclick = () => { if (!chatMuted) $('picFile').click(); };
-$('picFile').onchange = () => pick($('picFile'), 900, false, '/api/chat');
+$('avatarFile').onchange = async () => { const r = await pick($('avatarFile'), 128, true, '/api/avatar', 38000); if (r) showAvatar(me.id, r.av); };
+$('picBtn').onclick = () => { if (!chatBlocked()) $('picFile').click(); };
+$('picFile').onchange = () => pick($('picFile'), 900, false, '/api/chat', 380000);
 
 function chatLine(m) {
-  const box = $('log'), p = el('p', '', box, m.id === me.id ? 'me' : '');
+  const box = $('log');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+  const p = el('p', '', box, m.id === me.id ? 'me' : '');
   if (m.av) { const i = el('img', '', p, 'mini'); i.src = avatarUrl(m.id, m.av); }
-  el('b', m.name, p, fxClass(m.fx));
+  fxEl('b', m.name, p, m.fx);
   el('b', ': ', p);
   el('span', m.text, p);
+  if (m.at) {
+    const ts = new Date(m.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+    el('small', ts, p, 'ts');
+  }
   if (m.image?.startsWith('data:image/jpeg;base64,')) {
     const i = el('img', '', p, 'pic');
     i.src = m.image;
-    i.onload = () => { box.scrollTop = box.scrollHeight; };
-    i.onclick = () => i.requestFullscreen?.();
+    i.onload = () => { if (nearBottom || m.id === me.id) box.scrollTop = box.scrollHeight; };
+    i.onclick = () => { $('imgModalPic').src = m.image; $('imgModal').showModal(); };
   }
-  box.scrollTop = box.scrollHeight;
+  if (nearBottom || m.id === me.id) box.scrollTop = box.scrollHeight;
+  if (m.id !== me.id && m.at && Date.now() - m.at < 5000) chime(720, 0.07);
 }
+$('imgModalClose').onclick = () => $('imgModal').close();
+$('imgModal').onclick = e => { if (e.target === $('imgModal')) $('imgModal').close(); };
 
 // ---------- المتجر والإيموجي ----------
 let wallet = { coins: 0, owned: [], fx: '', shop: {} };
-const FX = ['glow', 'rainbow', 'gold', 'dragon'];
+const FX = ['glow', 'rainbow', 'fire', 'ice', 'gold', 'neon', 'lightning', 'royal', 'sakura', 'galaxy', 'shadow', 'dragon', 'phoenix'];
 const fxClass = fx => FX.includes(fx) ? 'fx-' + fx : '';
+
+// ---------- محرّك التنين الأسطوري (1000x) ----------
+const dragons = new Set();
+let dragonRaf = 0;
+
+function mountDragon(host, text) {
+  for (const r of dragons) if (r.el === host) dragons.delete(r);
+  host.replaceChildren();
+  const back = document.createElement('canvas');
+  back.className = 'dr-back';
+  const name = document.createElement('span');
+  name.className = 'dr-name';
+  name.textContent = text;
+  const front = document.createElement('canvas');
+  front.className = 'dr-front';
+  host.append(back, name, front);
+  dragons.add({
+    el: host, back, front,
+    bctx: back.getContext('2d'),
+    fctx: front.getContext('2d'),
+    particles: [],
+    phase: Math.random() * Math.PI * 2,
+    w: 0, h: 0, dpr: 1,
+  });
+  if (!dragonRaf) dragonRaf = requestAnimationFrame(tickDragons);
+}
+
+function applyFx(node, text, fx) {
+  node.className = fxClass(fx);
+  if (fx === 'dragon') mountDragon(node, text);
+  else node.textContent = text;
+}
+function fxEl(tag, text, parent, fx) {
+  const e = document.createElement(tag);
+  applyFx(e, text, fx);
+  parent.append(e);
+  return e;
+}
+
+function drawDragonBadge(rec, now) {
+  const cw = rec.el.clientWidth + 48, ch = rec.el.clientHeight + 36;
+  if (cw <= 48 || ch <= 36) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (rec.w !== cw || rec.h !== ch || rec.dpr !== dpr) {
+    rec.w = cw; rec.h = ch; rec.dpr = dpr;
+    for (const c of [rec.back, rec.front]) {
+      c.width = Math.round(cw * dpr);
+      c.height = Math.round(ch * dpr);
+    }
+  }
+  const { bctx, fctx, particles } = rec;
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  bctx.clearRect(0, 0, cw, ch);
+  fctx.clearRect(0, 0, cw, ch);
+
+  const t = now * 0.0021 + rec.phase;
+  const cx = cw / 2, cy = ch / 2;
+  const rx = Math.max(30, cw * 0.41), ry = Math.max(13, ch * 0.30);
+  const pathAt = a => ({
+    x: cx + Math.cos(a) * rx,
+    y: cy + Math.sin(a) * ry + Math.sin(a * 2) * (ry * 0.25),
+    z: Math.sin(a),
+  });
+
+  // توهّج حراري وهالة ذهبية خفيفة تدور خلف الاسم
+  const aura = bctx.createRadialGradient(cx, cy, 4, cx, cy, rx * 0.95);
+  aura.addColorStop(0, 'rgba(255, 120, 0, 0.25)');
+  aura.addColorStop(0.6, 'rgba(220, 38, 38, 0.09)');
+  aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  bctx.fillStyle = aura;
+  bctx.fillRect(0, 0, cw, ch);
+
+  bctx.save();
+  bctx.translate(cx, cy);
+  bctx.strokeStyle = 'rgba(255, 209, 102, 0.26)';
+  bctx.lineWidth = 1.1;
+  bctx.setLineDash([6, 8]);
+  bctx.lineDashOffset = -now * 0.025;
+  bctx.beginPath();
+  bctx.ellipse(0, 0, rx * 0.88, ry * 0.92, 0, 0, Math.PI * 2);
+  bctx.stroke();
+  bctx.restore();
+
+  const SEGS = 22;
+  const pts = [];
+  for (let i = 0; i < SEGS; i++) pts.push(pathAt(t - i * 0.145));
+
+  // رسم ذيل وجسم التنين من الخلف للأمام حسب العمق z (خلف النص / أمام النص)
+  for (let i = SEGS - 1; i >= 1; i--) {
+    const p = pts[i], prev = pts[i - 1];
+    const ctx = p.z < 0 ? bctx : fctx;
+    const depth = 0.78 + 0.28 * p.z;
+    const ang = Math.atan2(prev.y - p.y, prev.x - p.x);
+    const prog = i / (SEGS - 1);
+    const r = (i <= 2 ? 3.8 : i <= 6 ? 5.2 - (i - 3) * 0.2 : Math.max(1.2, 4.6 * (1 - prog * 0.78))) * depth;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(ang);
+    ctx.globalAlpha = p.z < 0 ? 0.78 : 0.98;
+
+    // أجنحة التنين النارية عند الكتفين
+    if (i === 4 || i === 5) {
+      const flap = Math.sin(now * 0.014 + rec.phase) * 0.45 + 0.35;
+      const wLen = (i === 4 ? 14 : 11) * depth;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        ctx.rotate(-0.4 - flap * 0.55);
+        const wg = ctx.createLinearGradient(0, 0, -wLen * 0.6, -wLen);
+        wg.addColorStop(0, 'rgba(255, 183, 3, 0.9)');
+        wg.addColorStop(0.55, 'rgba(220, 38, 38, 0.72)');
+        wg.addColorStop(1, 'rgba(127, 29, 29, 0.15)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(2, 0);
+        ctx.quadraticCurveTo(-wLen * 0.35, -wLen * 1.1, -wLen * 0.9, -wLen * 0.65);
+        ctx.quadraticCurveTo(-wLen * 0.55, -wLen * 0.35, -wLen * 0.3, -1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.75)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // زعانف وأشواك الظهر الذهبية
+    if (i % 2 === 1 && i < SEGS - 2) {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.4, -r * 0.7);
+      ctx.lineTo(-r * 0.9, -r * 1.9);
+      ctx.lineTo(-r * 0.5, -r * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // حراشف الجسم المتدرجة (أحمر ملكي + ذهب منصهر)
+    const sg = ctx.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r * 1.2);
+    sg.addColorStop(0, i % 3 === 0 ? '#ffe066' : '#ff9f1c');
+    sg.addColorStop(0.55, i % 2 === 0 ? '#ea580c' : '#dc2626');
+    sg.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.3, r * 0.92, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // بريق الحافة
+    ctx.strokeStyle = 'rgba(255, 230, 140, 0.55)';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+
+    // طرف الذيل المسنن
+    if (i === SEGS - 1) {
+      ctx.fillStyle = '#ffb703';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-6 * depth, -3 * depth);
+      ctx.lineTo(-10 * depth, 0);
+      ctx.lineTo(-6 * depth, 3 * depth);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // رأس التنين التفصيلي مع القرون والشنب والفك المتحرك
+  const head = pts[0], neck = pts[1];
+  const hctx = head.z < 0 ? bctx : fctx;
+  const hDepth = 0.84 + 0.28 * head.z;
+  const hAng = Math.atan2(head.y - neck.y, head.x - neck.x);
+  const flipY = Math.cos(hAng) < 0 ? -1 : 1;
+  const breath = Math.max(0, Math.sin(now * 0.004 + rec.phase * 2));
+  const jawOpen = breath * 0.42;
+
+  hctx.save();
+  hctx.translate(head.x, head.y);
+  hctx.rotate(hAng);
+  hctx.scale(hDepth, hDepth * flipY);
+  hctx.globalAlpha = head.z < 0 ? 0.85 : 1;
+
+  // قرون ذهبية مقوّسة للخلف
+  hctx.strokeStyle = '#fde047';
+  hctx.lineWidth = 1.7;
+  hctx.lineCap = 'round';
+  for (const hy of [-2.8, -1.2]) {
+    hctx.beginPath();
+    hctx.moveTo(-2, hy);
+    hctx.quadraticCurveTo(-8, hy - 5, -13, hy - 3);
+    hctx.stroke();
+  }
+
+  // شنب التنين الطويل المتموج
+  hctx.strokeStyle = 'rgba(255, 224, 102, 0.9)';
+  hctx.lineWidth = 1;
+  const wave = Math.sin(now * 0.012 + rec.phase) * 2.5;
+  hctx.beginPath();
+  hctx.moveTo(6, -1.5);
+  hctx.quadraticCurveTo(0, -6 + wave, -9, -5 - wave);
+  hctx.moveTo(6, 1.5);
+  hctx.quadraticCurveTo(1, 5 - wave, -8, 4 + wave);
+  hctx.stroke();
+
+  // الفك السفلي
+  hctx.save();
+  hctx.rotate(jawOpen);
+  hctx.fillStyle = '#b91c1c';
+  hctx.beginPath();
+  hctx.moveTo(-2, 0.5);
+  hctx.lineTo(7.5, 1.2);
+  hctx.lineTo(5.5, 3.2);
+  hctx.lineTo(-2.5, 2.5);
+  hctx.closePath();
+  hctx.fill();
+  hctx.restore();
+
+  // الجمجمة والخطم العلوي
+  const hg = hctx.createLinearGradient(-4, -4, 9, 3);
+  hg.addColorStop(0, '#dc2626');
+  hg.addColorStop(0.6, '#f97316');
+  hg.addColorStop(1, '#fbbf24');
+  hctx.fillStyle = hg;
+  hctx.beginPath();
+  hctx.moveTo(-5, -3.6);
+  hctx.quadraticCurveTo(1, -5, 8.5, -1.5);
+  hctx.lineTo(9.5, 0.5);
+  hctx.lineTo(-3.5, 1.5);
+  hctx.closePath();
+  hctx.fill();
+
+  // عين متوهّجة
+  hctx.fillStyle = '#fffbeb';
+  hctx.shadowColor = '#ff5a1f';
+  hctx.shadowBlur = 7;
+  hctx.beginPath();
+  hctx.ellipse(2.2, -1.6, 1.6, 1.0, -0.2, 0, Math.PI * 2);
+  hctx.fill();
+  hctx.shadowBlur = 0;
+  hctx.restore();
+
+  // نظام جزيئات اللهب والشرر من فم التنين ومن الذيل
+  if (breath > 0.25 && particles.length < 30) {
+    const mx = head.x + Math.cos(hAng) * 9 * hDepth;
+    const my = head.y + Math.sin(hAng) * 9 * hDepth;
+    for (let k = 0; k < 2; k++) {
+      const sp = hAng + (Math.random() - 0.5) * 0.7;
+      const spd = 0.65 + Math.random() * 1.1;
+      particles.push({
+        x: mx, y: my, z: head.z,
+        vx: Math.cos(sp) * spd, vy: Math.sin(sp) * spd - 0.15,
+        life: 1, decay: 0.045 + Math.random() * 0.035,
+        size: 1.5 + Math.random() * 2.3,
+      });
+    }
+  } else if (Math.random() < 0.35 && particles.length < 30) {
+    const tail = pts[SEGS - 1];
+    particles.push({
+      x: tail.x, y: tail.y, z: tail.z,
+      vx: (Math.random() - 0.5) * 0.4, vy: -0.25 - Math.random() * 0.35,
+      life: 1, decay: 0.035, size: 1.1 + Math.random() * 1.3,
+    });
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.vy -= 0.015;
+    pt.life -= pt.decay;
+    if (pt.life <= 0) { particles.splice(i, 1); continue; }
+    const pctx = pt.z < 0 ? bctx : fctx;
+    pctx.save();
+    pctx.globalCompositeOperation = 'lighter';
+    pctx.globalAlpha = pt.life;
+    pctx.fillStyle = pt.life > 0.68 ? '#fff7ae' : pt.life > 0.35 ? '#fb923c' : '#ef4444';
+    pctx.beginPath();
+    pctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
+    pctx.fill();
+    pctx.restore();
+  }
+}
+
+function tickDragons(now) {
+  for (const rec of dragons) {
+    if (!rec.el.isConnected || !rec.back.isConnected) { dragons.delete(rec); continue; }
+    if (rec.el.offsetParent === null) continue;
+    const r = rec.el.getBoundingClientRect();
+    if (r.bottom < -30 || r.top > window.innerHeight + 30) continue;
+    drawDragonBadge(rec, now);
+  }
+  dragonRaf = dragons.size ? requestAnimationFrame(tickDragons) : 0;
+}
+
 const chatBlocked = () => chatMuted || (off.chat && !mine.admin);
 const voiceBlocked = () => voiceMuted || (off.voice && !mine.admin);
 async function shopAct(path, item) {
@@ -436,11 +852,13 @@ async function shopAct(path, item) {
 }
 function renderShop() {
   $('coins').textContent = wallet.coins;
+  $('shopBtn').textContent = '🛒 ' + (wallet.coins || 0);
+  applyFx($('shopPrevName'), me?.name || 'اسمك', wallet.fx);
   $('shopList').replaceChildren();
   for (const [id, it] of Object.entries(wallet.shop)) {
     const row = el('div', '', $('shopList'), 'person');
     const label = el('span', '', row);
-    el('span', me?.name || 'اسمك', label, fxClass(id));
+    fxEl('span', me?.name || 'اسمك', label, id);
     el('small', ' ' + it.name, label);
     const owned = wallet.owned.includes(id);
     const b = el('button', owned ? (wallet.fx === id ? '✓ مفعّل (شيله)' : 'فعّله') : '🪙 ' + it.price + ' اشتري', row, owned ? 'alt' : '');
@@ -464,7 +882,10 @@ function showNews(list) {
   $('news').replaceChildren();
   $('newsBox').hidden = !list.length;
   const kinds = { update: '🆕 تحديث', down: '🛠️ تنزيل / صيانة', message: '📣 رسالة' };
-  for (const n of list) el('p', kinds[n.kind] + ' (' + new Date(n.at).toLocaleDateString('ar') + '): ' + n.text, $('news'));
+  for (const n of list) {
+    const label = Object.hasOwn(kinds, n.kind) ? kinds[n.kind] : '📣 خبر';
+    el('p', label + ' (' + new Date(n.at).toLocaleDateString('ar') + '): ' + n.text, $('news'));
+  }
 }
 let toastTimer;
 function toast(text) {
@@ -501,7 +922,7 @@ function banned(ban) {
 // ---------- الأحداث ----------
 async function handle(m) {
   if (!es) return;
-  if (m.type === 'rooms') showRooms(m.list);
+  if (m.type === 'rooms') { roomListCache = m.list; showRooms(roomListCache); }
   else if (m.type === 'lobby') { cleanupRoom(); show('lobby'); $('err').textContent = m.note || ''; }
   else if (m.type === 'room') {
     if (room !== m.room) cleanupRoom();
@@ -523,6 +944,7 @@ async function handle(m) {
     removePeer(m.id);
     saveMember(m);
     line($('log'), m.name + ' دخل 👋');
+    chime(540, 0.07);
     if (stream || screen) peer(m.id);
     showPeople();
   } else if (m.type === 'left') {
@@ -532,7 +954,7 @@ async function handle(m) {
     showPeople();
   } else if (m.type === 'chat') chatLine(m);
   else if (m.type === 'member') { if (members.has(m.id)) { saveMember(m); applyMuted(); showPeople(); } }
-  else if (m.type === 'me') { mine = m; showPeople(); }
+  else if (m.type === 'me') { mine = m; applyFx($('myName'), mine.name, mine.fx); showPeople(); }
   else if (m.type === 'roomName') { room = m.room; $('title').textContent = '🔊 ' + room; }
   else if (m.type === 'news') showNews(m.list);
   else if (m.type === 'alert') toast(m.text);
@@ -550,7 +972,7 @@ async function handle(m) {
     voiceMuted = m.voiceMuted;
     applyFlags();
   }
-  else if (m.type === 'wallet') { wallet = m; renderShop(); }
+  else if (m.type === 'wallet') { wallet = m; if (me) applyFx($('myName'), me.name, wallet.fx); renderShop(); }
   else if (m.type === 'banned') banned(m.ban);
   else if (m.type === 'logout') signOut(m.note || 'المشرف غيّر كلمة سرك، ادخل من جديد');
   else if (m.type === 'replaced') { es.close(); es = null; cleanupRoom(); show('auth'); $('err').textContent = 'حسابك انفتح بمكان تاني'; }
@@ -558,11 +980,15 @@ async function handle(m) {
 
 function showRooms(list) {
   $('rooms').replaceChildren();
+  $('roomSearch').hidden = list.length < 3;
+  const q = $('roomSearch').value.trim().toLowerCase();
+  const filtered = q ? list.filter(r => r.name.toLowerCase().includes(q)) : list;
   if (!list.length) el('p', 'ما في غرف لسا، اعمل أول وحدة 👇', $('rooms'));
-  for (const r of list) {
+  else if (!filtered.length) el('p', 'ما في غرف تطابق البحث', $('rooms'));
+  for (const r of filtered) {
     const b = el('button', '', $('rooms'), 'item');
     el('span', (r.locked ? '🔒 ' : '# ') + r.name, b);
-    el('span', '👥 ' + r.count, b);
+    el('span', '👥 ' + r.count + '/8', b);
     b.onclick = () => {
       const password = r.locked ? prompt('كلمة سر الغرفة:') : '';
       if (password === null) return;
@@ -571,6 +997,7 @@ function showRooms(list) {
     };
   }
 }
+$('roomSearch').oninput = () => showRooms(roomListCache);
 $('createForm').onsubmit = async e => {
   e.preventDefault();
   unlockAudio();
@@ -600,7 +1027,7 @@ function showPeople() {
     if (p.av) el('img', '', row, 'avatar').src = avatarUrl(id, p.av);
     else el('div', name[0], row, 'avatar');
     const label = el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : ''), row);
-    el('span', name, label, fxClass(p.fx));
+    fxEl('span', name, label, p.fx);
     label.append((silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : ''));
     if (id === me.id) continue;
     const vol = el('input', '', row);
@@ -625,13 +1052,28 @@ function showPeople() {
 }
 
 // ---------- الصوت ----------
-function unlockAudio() { ac ||= new AudioContext(); ac.resume(); }
+function unlockAudio() {
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+  } catch {}
+}
+document.addEventListener('pointerdown', unlockAudio, { once: true, passive: true });
+document.addEventListener('keydown', unlockAudio, { once: true, passive: true });
+function stopMeter(id) {
+  const prev = meters.get(id);
+  if (!prev) return;
+  try { prev.source?.disconnect(); prev.analyser?.disconnect(); } catch {}
+  meters.delete(id);
+}
 function meter(id, media) { // الدائرة الخضرا لما حدا يحكي
   if (!ac) return;
+  stopMeter(id);
   const analyser = ac.createAnalyser();
   analyser.fftSize = 512;
-  ac.createMediaStreamSource(media).connect(analyser);
-  meters.set(id, { analyser, data: new Uint8Array(512) });
+  const source = ac.createMediaStreamSource(media);
+  source.connect(analyser);
+  meters.set(id, { analyser, source, data: new Uint8Array(512) });
 }
 setInterval(() => {
   for (const row of $('people').children) {
@@ -641,7 +1083,7 @@ setInterval(() => {
       m.analyser.getByteTimeDomainData(m.data);
       loud = Math.sqrt(m.data.reduce((s, v) => s + (v - 128) ** 2, 0) / m.data.length) > 4;
     }
-    if (row.dataset.id === me?.id && !stream?.getAudioTracks()[0].enabled) loud = false;
+    if (row.dataset.id === me?.id && !stream?.getAudioTracks()[0]?.enabled) loud = false;
     row.classList.toggle('speaking', loud);
   }
 }, 150);
@@ -711,7 +1153,7 @@ function removePeer(id) {
   p.audio?.remove();
   p.view?.remove();
   peers.delete(id);
-  meters.delete(id);
+  stopMeter(id);
 }
 // ---------- مشاركة الشاشة ----------
 function showScreen(p, id, media) {
@@ -719,13 +1161,15 @@ function showScreen(p, id, media) {
   const box = p.view = el('div', '', $('screens'), 'screen');
   const tag = el('div', '', box, 'tag');
   el('b', 'LIVE', tag);
-  el('span', 'شاشة ' + members.get(id), tag);
+  el('span', 'شاشة ' + (members.get(id) || ''), tag);
   const video = el('video', '', box);
   video.autoplay = video.playsInline = video.muted = true;
   video.srcObject = media;
   video.onclick = () => (video.requestFullscreen || video.webkitEnterFullscreen)?.call(video);
   el('button', '⛶ تكبير', box).onclick = video.onclick;
-  media.onremovetrack = () => box.remove(); // وقّف المشاركة
+  const hide = () => { box.remove(); if (p.view === box) p.view = null; };
+  media.onremovetrack = hide;
+  media.getVideoTracks()[0]?.addEventListener('ended', hide);
 }
 function shareLabel() {
   $('share').textContent = screen ? '⏹️ وقّف مشاركة الشاشة' : '🖥️ شارك شاشتك';
@@ -758,7 +1202,7 @@ $('share').onclick = async () => {
 };
 
 function micLabel() {
-  const on = stream?.getAudioTracks()[0].enabled;
+  const on = stream?.getAudioTracks()[0]?.enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
   $('mic').className = stream && !on ? 'off' : '';
   if (voiceBlocked()) { $('mic').textContent = '🔇 صوتك مكتوم'; $('mic').className = 'off'; }
@@ -801,9 +1245,9 @@ function applyMuted() { peers.forEach((p, id) => p.audio && (p.audio.muted = dea
 $('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); };
 
 function applyFlags() {
-  $('msg').disabled = $('song').disabled = chatBlocked();
+  $('msg').disabled = $('song').disabled = $('picBtn').disabled = $('emojiBtn').disabled = chatBlocked();
   $('msg').placeholder = chatBlocked() ? '🔇 إنت ممنوع من الكتابة هلأ' : 'اكتب رسالة...';
-  if (voiceBlocked() && stream) stream.getAudioTracks()[0].enabled = false;
+  if (voiceBlocked() && stream?.getAudioTracks()[0]) stream.getAudioTracks()[0].enabled = false;
   micLabel();
 }
 
@@ -843,10 +1287,11 @@ function cleanupRoom() {
   silenced.clear();
   [...peers.keys()].forEach(removePeer);
   members.clear();
-  meters.clear();
+  [...meters.keys()].forEach(stopMeter);
   raw?.getTracks().forEach(t => t.stop());
   stream?.getTracks().forEach(t => t.stop());
-  stream = raw = gain = room = null;
+  try { rawSource?.disconnect(); gain?.disconnect(); } catch {}
+  stream = raw = rawSource = gain = room = null;
   deaf = false;
   applyFlags();
   renderPlayer();
@@ -861,7 +1306,7 @@ function showOnline(list) {
   for (const p of others) {
     const b = el('button', '', $('online'), 'item');
     const who = el('span', p.admin ? '🛡️ ' : '', b);
-    el('span', p.name, who, fxClass(p.fx));
+    fxEl('span', p.name, who, p.fx);
     el('span', '📞 اتصل', b);
     b.onclick = () => { unlockAudio(); act('/api/call', { target: p.id }); };
   }
@@ -916,7 +1361,8 @@ function boost() { // يمرّر المايك على مكبّر عشان نتح�
   gain = ac.createGain();
   gain.gain.value = prefs.in / 100;
   const out = ac.createMediaStreamDestination();
-  ac.createMediaStreamSource(raw).connect(gain).connect(out);
+  rawSource = ac.createMediaStreamSource(raw);
+  rawSource.connect(gain).connect(out);
   const old = stream.getAudioTracks()[0], track = out.stream.getAudioTracks()[0];
   track.enabled = old.enabled;
   peers.forEach(p => p.pc.getSenders().forEach(s => s.track === old && s.replaceTrack(track)));
@@ -925,6 +1371,7 @@ function boost() { // يمرّر المايك على مكبّر عشان نتح�
 }
 const savePrefs = () => { try { localStorage.setItem('prefs', JSON.stringify(prefs)); } catch {} };
 function applyPrefs() {
+  if (!['', 'black', 'light'].includes(prefs.theme)) prefs.theme = '';
   document.body.className = prefs.theme;
   $('outVol').value = prefs.out;
   $('inVol').value = prefs.in;
@@ -932,6 +1379,7 @@ function applyPrefs() {
   $('inValue').textContent = prefs.in + '%';
   $('noise').checked = prefs.noise;
   $('echo').checked = prefs.echo;
+  $('sfxToggle').checked = prefs.sfx !== false;
   document.querySelectorAll('[data-theme]').forEach(b => { b.className = b.dataset.theme === prefs.theme ? '' : 'alt'; });
   peers.forEach((_, id) => setVolume(id));
 }
@@ -957,6 +1405,21 @@ $('inVol').oninput = e => { setPref('in', +e.target.value); if (stream) { unlock
 $('micDevice').onchange = e => setPref('mic', e.target.value);
 $('noise').onchange = e => setPref('noise', e.target.checked);
 $('echo').onchange = e => setPref('echo', e.target.checked);
+$('sfxToggle').onchange = e => setPref('sfx', e.target.checked);
+$('savePw').onclick = async () => {
+  const current = $('curPw').value, next = $('newPw').value;
+  if (!current || !next) { $('setMsg').textContent = 'اكتب كلمة السر الحالية والجديدة'; return; }
+  try {
+    const data = await api('/api/change-password', { current, next });
+    $('curPw').value = $('newPw').value = '';
+    es?.close();
+    es = null;
+    cleanupRoom();
+    store(data.token);
+    start(data);
+    $('setMsg').textContent = '✅ تم تحديث كلمة السر';
+  } catch (e) { $('setMsg').textContent = e.message; }
+};
 $('saveName').onclick = async () => {
   const name = $('newName').value.trim();
   if (name === me.name) return;
