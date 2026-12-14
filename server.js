@@ -821,3 +821,17 @@ load().then(() => {
   });
   setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
 }).catch(e => { console.error('ما قدرت أقرأ قاعدة البيانات:', e.message); process.exit(1); });
+const {
+  savePlayerState,
+  restorePlayerState,
+  startAutoBackup
+} = require('./backup');
+
+// 1. حفظ تلقائي كل 30 ثانية لقائمة اللاعبين أو المستخدمين النشطين
+startAutoBackup(() => activePlayersList, 30000);
+
+// 2. حفظ فوري عند خروج اللاعب أو تحديث أغراضه/بياناته
+// savePlayerState(player.id, { inventory: player.inventory, score: player.score, position: player.position });
+
+// 3. استعادة تلقائية عند دخول اللاعب مرة أخرى بعد الريستارت
+// const saved = restorePlayerState(player.id);

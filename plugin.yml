@@ -1,5 +1,0 @@
-name: InventoryBackupPlugin
-version: 1.0.0
-main: com.example.backup.InventoryBackupPlugin
-api-version: '1.20'
-description: 100% automatic player inventory, armor, EnderChest, XP, and location backup and restore.
