@@ -423,10 +423,6 @@ async function handle(req, res) {
       news = [{ id: crypto.randomUUID(), kind, text, at: Date.now() }, ...news].slice(0, 30);
       sendNews();
       online.forEach((_, k) => push(k, { type: 'alert', text }));
-    } else if (route === 'POST /api/admin/broadcast') {
-      const text = clean(body.text, 500);
-      if (!text) return fail(res, 'اكتب الرسالة');
-      online.forEach((_, k) => push(k, { type: 'alert', text, all: true }));
     } else if (route === 'POST /api/admin/news-delete') {
       news = news.filter(n => n.id !== body.id);
       sendNews();
@@ -582,39 +578,18 @@ async function handle(req, res) {
     return send(res, 200, {});
   }
   if (route === 'POST /api/chat') {
-    const text = clean(body.text, 1000), image = String(body.image || ''), sticker = String(body.sticker || '');
-    if (!c.room || (!text && !image && !sticker)) return send(res, 200, {});
+    const text = clean(body.text, 1000), image = String(body.image || '');
+    if (!c.room || (!text && !image)) return send(res, 200, {});
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
     if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
-    if ((image || sticker) && off.images) return fail(res, OFF_MSG, 403);
-    if (sticker && !/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]{100,60000}$/.test(sticker)) return fail(res, 'ستيكر غير صالح');
+    if (image && off.images) return fail(res, OFF_MSG, 403);
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
-    if (limited('chat' + key, 60) || (image && limited('image' + key, 6)) || (sticker && limited('sticker' + key, 12))) return fail(res, 'على مهلك شوي', 429);
-    // أوامر الأدمن بالشات: ban اسم / kick اسم (ما بتنبعت للناس)
-    const cmd = user.admin && !image && !sticker && text.match(/^(ban|kick)\s+(.+)$/i);
-    if (cmd) {
-      const target = keyOf(cmd[2]), t = users.get(target), say = msg => push(key, { type: 'alert', text: msg });
-      if (!t) say('ما لقيت حدا بهالاسم: ' + cmd[2]);
-      else if (target === key || t.admin) say('ما بتقدر على هالحساب (أدمن أو إنت)');
-      else if (cmd[1].toLowerCase() === 'ban') { ban(target, 'باند من الأدمن ' + user.name); say('🚫 تم باند ' + t.name); }
-      else {
-        const room = online.get(target)?.room;
-        if (!room) say(t.name + ' مش موجود بغرفة');
-        else {
-          rooms.get(room).kicked = { ...rooms.get(room).kicked, [target]: Date.now() };
-          leaveRoom(target);
-          push(target, { type: 'lobby', note: user.name + ' طردك من الغرفة' });
-          say('👢 تم طرد ' + t.name);
-          persist();
-        }
-      }
-      return send(res, 200, {});
-    }
+    if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, sticker: sticker || undefined };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined };
     const past = [...(history.get(c.room) || []), msg].slice(-50);
     let images = 0;
-    for (let i = past.length - 1; i >= 0; i--) if ((past[i].image || past[i].sticker) && ++images > 8) past.splice(i, 1);
+    for (let i = past.length - 1; i >= 0; i--) if (past[i].image && ++images > 8) past.splice(i, 1);
     history.set(c.room, past);
     inRoom(c.room).forEach(k => push(k, msg));
     return send(res, 200, {});

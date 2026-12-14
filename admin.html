@@ -31,7 +31,6 @@
   <button data-tab="users">👤 المستخدمين</button>
   <button data-tab="rooms">🚪 الغرف</button>
   <button data-tab="tickets">🛠️ الدعم</button>
-  <button data-tab="broadcast">📣 رسالة فورية</button>
   <button data-tab="news">📢 الأخبار</button>
   <button data-tab="features">⚙️ الخاصيات</button>
   <button data-tab="words">🚫 الكلمات الممنوعة</button>
@@ -97,17 +96,6 @@ async function run(path, body) {
 function render() {
   const out = $('out');
   out.replaceChildren();
-  if (tab === 'broadcast') {
-    const c = el('div', '', out, 'card');
-    el('b', '📣 رسالة بتوصل لكل المتصلين فوراً', c);
-    const text = el('textarea', '', c);
-    text.rows = 3; text.maxLength = 500; text.placeholder = 'اكتب الرسالة...'; text.style.width = '100%';
-    el('button', 'إرسال للكل', c).onclick = async () => {
-      if (!text.value.trim()) return;
-      try { await api('broadcast', { text: text.value }); text.value = ''; alert('انرسلت للكل ✅'); } catch (e) { alert(e.message); }
-    };
-    return;
-  }
   if (tab === 'features') {
     const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة', chat: '💬 الكتابة بالشات (طفّيها = ميوت للكل)', voice: '🎙️ المايك (طفّيها = ميوت صوت للكل)' };
     for (const [name, label] of Object.entries(names)) {
