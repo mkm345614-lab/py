@@ -94,6 +94,27 @@
   dialog button { margin: 4px; }
   #banned { border-color: #d92d20; }
   #err { color: #fda29b; min-height: 1.4em; }
+  .fx-glow { text-shadow: 0 0 6px #53b1fd, 0 0 14px #53b1fd; }
+  .fx-gold { color: #fdb022; text-shadow: 0 0 8px #fdb022aa; font-weight: bold; }
+  .fx-rainbow { background: linear-gradient(90deg, #f66, #fc3, #6f6, #3cf, #c6f, #f66) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: rb 3s linear infinite; }
+  @keyframes rb { to { background-position: 200% 0; } }
+  .fx-dragon { position: relative; display: inline-block; padding: 0 20px; color: #fdb022; font-weight: bold; }
+  .fx-dragon::after { content: '🐉'; position: absolute; font-size: 16px; line-height: 1; transform: translate(-50%, -50%); animation: dx 2s ease-in-out infinite alternate, dy 2s ease-in-out -1s infinite alternate; }
+  @keyframes dx { from { left: 0; } to { left: 100%; } }
+  @keyframes dy { from { top: -2px; } to { top: calc(100% + 2px); } }
+  #emojiPanel { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; background: #283446; border-radius: 12px; padding: 6px; max-height: 160px; overflow-y: auto; margin-top: 6px; }
+  #emojiPanel button { background: none; padding: 4px; font-size: 22px; }
+  #shopList .person > span { flex: 1; }
+  #coinChip { background: #3b4759; border-radius: 12px; padding: 8px 10px; font-weight: bold; color: #fdb022; display: inline-block; }
+  #shopPanel { position: fixed; top: 0; bottom: 0; right: 0; width: min(340px, 88vw); overflow-y: auto; background: #111927; border-left: 1px solid #344054; padding: 16px; z-index: 9; box-shadow: -10px 0 30px #0008; }
+  body.black #shopPanel { background: #0a0a0a; border-color: #222; }
+  body.light #shopPanel { background: #fff; border-color: #d0d5dd; }
+  #shopMsg { color: #fda29b; min-height: 1.4em; }
+  #stickerPanel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #283446; border-radius: 12px; padding: 8px; margin-top: 6px; max-height: 190px; overflow-y: auto; }
+  #stickerPanel img { width: 64px; height: 64px; object-fit: contain; cursor: pointer; }
+  .stk { position: relative; }
+  .stk b { position: absolute; top: -6px; left: -6px; background: #d92d20; border-radius: 50%; font-size: 11px; width: 18px; height: 18px; display: grid; place-items: center; cursor: pointer; color: #fff; }
+  .log img.sticker { display: block; max-width: 140px; max-height: 140px; margin-top: 6px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -111,6 +132,13 @@
     <div id="welcomeList" style="text-align:right;max-height:55vh;overflow-y:auto"></div>
     <button id="welcomeOk">يلا نبلش</button>
   </dialog>
+  <aside id="shopPanel" hidden>
+    <div class="row"><h3>🛒 المتجر</h3><button class="alt fit" id="shopClose">✖</button></div>
+    <p>🪙 معك <b id="coins">0</b> قطعة ذهبية</p>
+    <p><small>بتاخد قطعة كل دقيقة وإنت متصل، والمشرف كمان بيقدر يعطيك قطع.</small></p>
+    <div id="shopList"></div>
+    <p id="shopMsg"></p>
+  </aside>
   <dialog id="durBox">
     <h3 id="durTitle"></h3>
     <div>
@@ -119,8 +147,8 @@
     </div>
   </dialog>
   <header>
-    <h2>💬 سوالف</h2>
-    <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
+    <h2>💬 سوالف <small style="opacity:.5;font-size:12px">v3</small></h2>
+    <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <span id="coinChip" title="قطعك الذهبية">🪙 <b id="coinsTop">0</b></span> <button class="alt" id="shopBtn">🛒 المتجر</button> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
   </header>
   <div id="err"></div>
 
@@ -221,10 +249,15 @@
     <div id="log" class="log"></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
+      <button type="button" class="alt fit" id="emojiBtn" title="إيموجي">😀</button>
+      <button type="button" class="alt fit" id="stkBtn" title="ستيكرات">🏷️</button>
       <button type="button" class="alt fit" id="picBtn">🖼️</button>
       <button class="fit">إرسال</button>
       <input id="picFile" type="file" accept="image/*" hidden>
     </form>
+    <div id="emojiPanel" hidden></div>
+    <div id="stickerPanel" hidden></div>
+    <input id="stkFile" type="file" accept="image/*" hidden>
     <div id="audios"></div>
   </section>
 
@@ -282,7 +315,7 @@ function line(box, text, mine) {
 function show(view) {
   for (const id of ['auth', 'banned', 'lobby', 'room']) $(id).hidden = id !== view;
   $('who').hidden = $('support').hidden = view === 'auth';
-  if (view === 'auth' || view === 'banned') { $('settings').hidden = true; stopRing(); }
+  if (view === 'auth' || view === 'banned') { $('settings').hidden = $('shopPanel').hidden = true; stopRing(); }
 }
 
 // ---------- الدخول ----------
@@ -327,6 +360,7 @@ function applyFeatures() {
   $('share').hidden = !!off.screen;
   if (off.screen) stopShare();
   showOnline(onlineList);
+  applyFlags();
 }
 function mode(reg) {
   registering = reg;
@@ -391,8 +425,14 @@ $('picFile').onchange = () => pick($('picFile'), 900, false, '/api/chat');
 function chatLine(m) {
   const box = $('log'), p = el('p', '', box, m.id === me.id ? 'me' : '');
   if (m.av) { const i = el('img', '', p, 'mini'); i.src = avatarUrl(m.id, m.av); }
-  el('b', m.name + ': ', p);
+  el('b', m.name, p, fxClass(m.fx));
+  el('b', ': ', p);
   el('span', m.text, p);
+  if (/^data:image\/(png|webp);base64,/.test(m.sticker || '')) {
+    const s = el('img', '', p, 'sticker');
+    s.src = m.sticker;
+    s.onload = () => { box.scrollTop = box.scrollHeight; };
+  }
   if (m.image?.startsWith('data:image/jpeg;base64,')) {
     const i = el('img', '', p, 'pic');
     i.src = m.image;
@@ -401,6 +441,89 @@ function chatLine(m) {
   }
   box.scrollTop = box.scrollHeight;
 }
+
+// ---------- المتجر والإيموجي ----------
+let wallet = { coins: 0, owned: [], fx: '', shop: {} };
+const FX = ['glow', 'rainbow', 'gold', 'dragon'];
+const fxClass = fx => FX.includes(fx) ? 'fx-' + fx : '';
+const chatBlocked = () => chatMuted || (off.chat && !mine.admin);
+const voiceBlocked = () => voiceMuted || (off.voice && !mine.admin);
+async function shopAct(path, item) {
+  try { await api(path, { item }); $('shopMsg').textContent = ''; } catch (e) { $('shopMsg').textContent = e.message; }
+}
+function renderShop() {
+  $('coins').textContent = $('coinsTop').textContent = wallet.coins;
+  $('shopList').replaceChildren();
+  for (const [id, it] of Object.entries(wallet.shop)) {
+    const row = el('div', '', $('shopList'), 'person');
+    const label = el('span', '', row);
+    el('span', me?.name || 'اسمك', label, fxClass(id));
+    el('small', ' ' + it.name, label);
+    const owned = wallet.owned.includes(id);
+    const b = el('button', owned ? (wallet.fx === id ? '✓ مفعّل (شيله)' : 'فعّله') : '🪙 ' + it.price + ' اشتري', row, owned ? 'alt' : '');
+    b.onclick = () => owned ? shopAct('/api/equip', wallet.fx === id ? '' : id) : shopAct('/api/buy', id);
+  }
+}
+$('shopBtn').onclick = () => {
+  $('shopPanel').hidden = !$('shopPanel').hidden;
+  if (!$('shopPanel').hidden) { $('settings').hidden = true; $('shopMsg').textContent = ''; renderShop(); }
+};
+$('shopClose').onclick = () => { $('shopPanel').hidden = true; };
+const EMOJI = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤔 😅 😉 😇 🤗 😋 😴 🤯 🙄 😢 😭 😡 🥺 😱 🥳 😈 💀 👀 🤡 🫡 👍 👎 👏 🙌 🙏 💪 🤝 👋 ✌️ 🔥 ❤️ 💔 💯 ✨ 🎉 🎵 🎮 🍕 ☕ 🌹 ⭐ 🌙 ☀️ 🐉 🦁 🐱 🐶 🚗 ⚽ 🏆 💰 🎁'.split(' ');
+EMOJI.forEach(e => { el('button', e, $('emojiPanel'), 'alt').type = 'button'; });
+$('emojiBtn').onclick = () => { $('emojiPanel').hidden = !$('emojiPanel').hidden; };
+$('emojiPanel').onclick = e => {
+  if (e.target.tagName !== 'BUTTON' || $('msg').disabled) return;
+  const m = $('msg'), at = m.selectionStart ?? m.value.length;
+  m.setRangeText(e.target.textContent, at, m.selectionEnd ?? at, 'end');
+  m.focus();
+};
+
+// ---------- الستيكرات (بتنحفظ بمتصفحك، وبتنبعت للغرفة لما تضغط عليها) ----------
+let stickers = [];
+try { stickers = JSON.parse(localStorage.getItem('stickers')) || []; } catch {}
+stickers = stickers.filter(s => typeof s === 'string' && /^data:image\/(png|webp);base64,/.test(s)).slice(0, 12);
+const saveStickers = () => { try { localStorage.setItem('stickers', JSON.stringify(stickers)); } catch {} };
+function makeSticker(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = reject;
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      for (const size of [192, 144, 112, 80]) {
+        const c = document.createElement('canvas'), k = Math.min(1, size / Math.max(img.width, img.height));
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const data = c.toDataURL('image/webp', 0.8); // بيحافظ على الخلفية الشفافة
+        if (data.length <= 58000) return resolve(data);
+      }
+      reject(new Error('big'));
+    };
+    img.src = url;
+  });
+}
+function renderStickers() {
+  const box = $('stickerPanel');
+  box.replaceChildren();
+  const add = el('button', '➕ سوّي ستيكر', box, 'alt');
+  add.type = 'button';
+  add.onclick = () => stickers.length >= 12 ? alert('الحد الأقصى 12 ستيكر، احذف واحد') : $('stkFile').click();
+  stickers.forEach((s, i) => {
+    const w = el('span', '', box, 'stk');
+    el('img', '', w).src = s;
+    w.firstChild.onclick = () => { if (!chatBlocked()) act('/api/chat', { sticker: s }); };
+    el('b', '✖', w).onclick = () => { stickers.splice(i, 1); saveStickers(); renderStickers(); };
+  });
+}
+$('stkBtn').onclick = () => { renderStickers(); $('stickerPanel').hidden = !$('stickerPanel').hidden; };
+$('stkFile').onchange = async () => {
+  const f = $('stkFile').files[0];
+  $('stkFile').value = '';
+  if (!f) return;
+  try { stickers.push(await makeSticker(f)); saveStickers(); renderStickers(); }
+  catch { $('err').textContent = 'ما قدرت أسوي الستيكر من هالصورة'; }
+};
 
 // ---------- الأخبار ----------
 function showNews(list) {
@@ -478,7 +601,7 @@ async function handle(m) {
   else if (m.type === 'me') { mine = m; showPeople(); }
   else if (m.type === 'roomName') { room = m.room; $('title').textContent = '🔊 ' + room; }
   else if (m.type === 'news') showNews(m.list);
-  else if (m.type === 'alert') toast(m.text);
+  else if (m.type === 'alert') { toast(m.text); if (m.all && room) line($('log'), '📣 رسالة من المشرف: ' + m.text); }
   else if (m.type === 'online') showOnline(onlineList = m.list);
   else if (m.type === 'features') { off = m.off; applyFeatures(); }
   else if (m.type === 'ring') ringing(m.who, true);
@@ -493,6 +616,7 @@ async function handle(m) {
     voiceMuted = m.voiceMuted;
     applyFlags();
   }
+  else if (m.type === 'wallet') { wallet = m; renderShop(); }
   else if (m.type === 'banned') banned(m.ban);
   else if (m.type === 'logout') signOut(m.note || 'المشرف غيّر كلمة سرك، ادخل من جديد');
   else if (m.type === 'replaced') { es.close(); es = null; cleanupRoom(); show('auth'); $('err').textContent = 'حسابك انفتح بمكان تاني'; }
@@ -541,7 +665,9 @@ function showPeople() {
     row.dataset.id = id;
     if (p.av) el('img', '', row, 'avatar').src = avatarUrl(id, p.av);
     else el('div', name[0], row, 'avatar');
-    el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : '') + name + (silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : ''), row);
+    const label = el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : ''), row);
+    el('span', name, label, fxClass(p.fx));
+    label.append((silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : ''));
     if (id === me.id) continue;
     const vol = el('input', '', row);
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05;
@@ -701,10 +827,10 @@ function micLabel() {
   const on = stream?.getAudioTracks()[0].enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
   $('mic').className = stream && !on ? 'off' : '';
-  if (voiceMuted) { $('mic').textContent = '🔇 صوتك مكتوم'; $('mic').className = 'off'; }
+  if (voiceBlocked()) { $('mic').textContent = '🔇 صوتك مكتوم'; $('mic').className = 'off'; }
 }
 $('mic').onclick = async () => {
-  if (voiceMuted) return;
+  if (voiceBlocked()) return;
   unlockAudio();
   if (stream) {
     const t = stream.getAudioTracks()[0];
@@ -741,9 +867,9 @@ function applyMuted() { peers.forEach((p, id) => p.audio && (p.audio.muted = dea
 $('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); };
 
 function applyFlags() {
-  $('msg').disabled = $('song').disabled = chatMuted;
-  $('msg').placeholder = chatMuted ? '🔇 إنت ممنوع من الكتابة' : 'اكتب رسالة...';
-  if (voiceMuted && stream) stream.getAudioTracks()[0].enabled = false;
+  $('msg').disabled = $('song').disabled = chatBlocked();
+  $('msg').placeholder = chatBlocked() ? '🔇 إنت ممنوع من الكتابة هلأ' : 'اكتب رسالة...';
+  if (voiceBlocked() && stream) stream.getAudioTracks()[0].enabled = false;
   micLabel();
 }
 
@@ -800,7 +926,8 @@ function showOnline(list) {
   $('onlineBox').hidden = !others.length;
   for (const p of others) {
     const b = el('button', '', $('online'), 'item');
-    el('span', (p.admin ? '🛡️ ' : '') + p.name, b);
+    const who = el('span', p.admin ? '🛡️ ' : '', b);
+    el('span', p.name, who, fxClass(p.fx));
     el('span', '📞 اتصل', b);
     b.onclick = () => { unlockAudio(); act('/api/call', { target: p.id }); };
   }
@@ -884,6 +1011,7 @@ async function listMics() {
 }
 $('gear').onclick = () => {
   $('settings').hidden = !$('settings').hidden;
+  $('shopPanel').hidden = true;
   $('newName').value = me.name;
   $('setMsg').textContent = '';
   listMics();

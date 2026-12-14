@@ -14,7 +14,7 @@ const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL
 const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Map();
 const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من حساب جديد
 let news = [], words = [];
-const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls'];
+const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice'];
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
 
@@ -134,7 +134,7 @@ const muteValue = (k, room, kind) => {
 const isMuted = (k, room, kind) => !!muteValue(k, room, kind);
 const person = k => {
   const u = users.get(k), room = online.get(k)?.room;
-  return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, owner: rooms.get(room)?.owner === k,
+  return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, fx: u.fx || '', owner: rooms.get(room)?.owner === k,
     voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat') };
 };
 const music = new Map(); // room -> الأغنية الشغالة
@@ -187,6 +187,27 @@ function punish(res, k, where) { // باند تلقائي، والأدمن بس 
   return fail(res, 'انحظرت بسبب ألفاظ غير لائقة', 403);
 }
 const sendNews = () => online.forEach((_, k) => push(k, { type: 'news', list: news }));
+
+// ---------- المتجر والعملات ----------
+const SHOP = {
+  glow: { name: '✨ توهّج', price: 50 },
+  rainbow: { name: '🌈 قوس قزح', price: 150 },
+  gold: { name: '👑 ذهبي', price: 300 },
+  dragon: { name: '🐉 تنين بلف حوالين الاسم', price: 1000 },
+};
+const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP });
+// كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
+setInterval(() => {
+  let any = false;
+  online.forEach((c, k) => {
+    const u = users.get(k);
+    if (!c.res || !u || u.ban) return;
+    u.coins = (u.coins || 0) + 1;
+    any = true;
+    push(k, wallet(u));
+  });
+  if (any) persist();
+}, +process.env.COIN_MS || 60000);
 
 function renameUser(from, name, note) {
   const to = keyOf(name), u = users.get(from);
@@ -289,6 +310,15 @@ async function handle(req, res) {
   const route = req.method + ' ' + url.pathname;
   const ip = ipOf(req);
 
+  // رؤوس الحماية: تمنع تضمين الموقع بإطار، وتحقن السكربتات الغريبة، وتخمين نوع الملف
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'microphone=(self), display-capture=(self), camera=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+
   if (route === 'GET /api/avatar') {
     const data = users.get(url.searchParams.get('id'))?.avatar;
     if (!data) return fail(res, 'ما في صورة', 404);
@@ -313,6 +343,7 @@ async function handle(req, res) {
     push(key, { type: 'rooms', list: roomList() });
     push(key, { type: 'news', list: news });
     push(key, { type: 'features', off });
+    push(key, wallet(users.get(key)));
     if (c.room) enterRoom(key, c.room); else push(key, { type: 'lobby' });
     sendOnline();
     req.on('close', () => {
@@ -333,7 +364,7 @@ async function handle(req, res) {
       return send(res, 200, {
         permanent: !!RURL, off, news, words: words.map(w => ({ id: w, name: w })),
         rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k).name) })),
-        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
+        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
@@ -354,6 +385,11 @@ async function handle(req, res) {
       await setPassword(user, password);
       revoke(body.id);
       disconnect(body.id, { type: 'logout' });
+    } else if (route === 'POST /api/admin/coins' && user) {
+      const n = Math.trunc(+body.amount);
+      if (!Number.isFinite(n) || !n || Math.abs(n) > 1e6) return fail(res, 'رقم غير صالح');
+      user.coins = Math.max(0, (user.coins || 0) + n);
+      push(body.id, wallet(user));
     } else if (route === 'POST /api/admin/kick' && user) {
       if (!online.get(body.id)?.room) return fail(res, 'مش موجود بغرفة');
       leaveRoom(body.id);
@@ -387,6 +423,10 @@ async function handle(req, res) {
       news = [{ id: crypto.randomUUID(), kind, text, at: Date.now() }, ...news].slice(0, 30);
       sendNews();
       online.forEach((_, k) => push(k, { type: 'alert', text }));
+    } else if (route === 'POST /api/admin/broadcast') {
+      const text = clean(body.text, 500);
+      if (!text) return fail(res, 'اكتب الرسالة');
+      online.forEach((_, k) => push(k, { type: 'alert', text, all: true }));
     } else if (route === 'POST /api/admin/news-delete') {
       news = news.filter(n => n.id !== body.id);
       sendNews();
@@ -489,6 +529,28 @@ async function handle(req, res) {
     return send(res, 200, { av: user.av });
   }
 
+  if (route === 'POST /api/buy' || route === 'POST /api/equip') {
+    if (limited('shop' + key, 20)) return fail(res, 'على مهلك شوي', 429);
+    const id = clean(body.item, 20), owned = (user.owned ||= []);
+    if (route === 'POST /api/equip') {
+      if (id && !owned.includes(id)) return fail(res, 'ما عندك هالتأثير');
+      user.fx = id;
+    } else {
+      const item = Object.hasOwn(SHOP, id) && SHOP[id];
+      if (!item) return fail(res, 'غير موجود');
+      if (owned.includes(id)) return fail(res, 'اشتريته من قبل');
+      if ((user.coins || 0) < item.price) return fail(res, 'ما معك قطع كفاية');
+      user.coins -= item.price;
+      owned.push(id);
+      user.fx = id;
+    }
+    persist();
+    push(key, wallet(user));
+    refresh(key);
+    sendOnline();
+    return send(res, 200, {});
+  }
+
   const c = online.get(key);
   if (!c) return fail(res, 'الاتصال مقطوع، حدّث الصفحة', 409);
 
@@ -520,17 +582,39 @@ async function handle(req, res) {
     return send(res, 200, {});
   }
   if (route === 'POST /api/chat') {
-    const text = clean(body.text, 1000), image = String(body.image || '');
-    if (!c.room || (!text && !image)) return send(res, 200, {});
+    const text = clean(body.text, 1000), image = String(body.image || ''), sticker = String(body.sticker || '');
+    if (!c.room || (!text && !image && !sticker)) return send(res, 200, {});
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
-    if (image && off.images) return fail(res, OFF_MSG, 403);
+    if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
+    if ((image || sticker) && off.images) return fail(res, OFF_MSG, 403);
+    if (sticker && !/^data:image\/(png|webp);base64,[A-Za-z0-9+/=]{100,60000}$/.test(sticker)) return fail(res, 'ستيكر غير صالح');
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
-    if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
+    if (limited('chat' + key, 60) || (image && limited('image' + key, 6)) || (sticker && limited('sticker' + key, 12))) return fail(res, 'على مهلك شوي', 429);
+    // أوامر الأدمن بالشات: ban اسم / kick اسم (ما بتنبعت للناس)
+    const cmd = user.admin && !image && !sticker && text.match(/^(ban|kick)\s+(.+)$/i);
+    if (cmd) {
+      const target = keyOf(cmd[2]), t = users.get(target), say = msg => push(key, { type: 'alert', text: msg });
+      if (!t) say('ما لقيت حدا بهالاسم: ' + cmd[2]);
+      else if (target === key || t.admin) say('ما بتقدر على هالحساب (أدمن أو إنت)');
+      else if (cmd[1].toLowerCase() === 'ban') { ban(target, 'باند من الأدمن ' + user.name); say('🚫 تم باند ' + t.name); }
+      else {
+        const room = online.get(target)?.room;
+        if (!room) say(t.name + ' مش موجود بغرفة');
+        else {
+          rooms.get(room).kicked = { ...rooms.get(room).kicked, [target]: Date.now() };
+          leaveRoom(target);
+          push(target, { type: 'lobby', note: user.name + ' طردك من الغرفة' });
+          say('👢 تم طرد ' + t.name);
+          persist();
+        }
+      }
+      return send(res, 200, {});
+    }
     if (isBad(text)) return punish(res, key, 'الشات');
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, text, image: image || undefined };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, sticker: sticker || undefined };
     const past = [...(history.get(c.room) || []), msg].slice(-50);
     let images = 0;
-    for (let i = past.length - 1; i >= 0; i--) if (past[i].image && ++images > 8) past.splice(i, 1);
+    for (let i = past.length - 1; i >= 0; i--) if ((past[i].image || past[i].sticker) && ++images > 8) past.splice(i, 1);
     history.set(c.room, past);
     inRoom(c.room).forEach(k => push(k, msg));
     return send(res, 200, {});
