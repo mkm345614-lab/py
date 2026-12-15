@@ -519,13 +519,7 @@
     <div id="sup" hidden>
       <div class="panelHead"><b>🛠️ الدعم الفني</b><button type="button" class="alt fit" id="supClose">✕</button></div>
       <div id="supLog" class="log" style="height:22vh"></div>
-      <div class="supOpts">
-        <button type="button" class="alt" data-supopt="1">🚩 بلاغ عن مستخدم</button>
-        <button type="button" class="alt" data-supopt="2">🛠️ مشكلة تقنية</button>
-        <button type="button" class="alt" data-supopt="3">🪙 حساب وعملات</button>
-        <button type="button" class="alt" data-supopt="4">💡 اقتراح</button>
-        <button type="button" class="alt" data-supopt="5">🤖 اسأل الذكاء الاصطناعي</button>
-      </div>
+      <div style="opacity:.75;font-size:.85em;margin:.3em 0">✍️ اكتب رسالتك وبتوصل المشرف مباشرة — بيرد عليك بنفسه هون 🛡️ (ما في بوت يرد بداله)</div>
       <form id="supForm" class="row">
         <input id="supMsg" placeholder="اكتب مشكلتك..." maxlength="500" autocomplete="off">
         <button class="fit">إرسال</button>
@@ -1833,7 +1827,7 @@ $('chatForm').onsubmit = async e => {
 };
 // ⌨️ قائمة أوامر / : اكتب / بالشات وتطلع لك كل الأوامر (للمشرف أوامر إضافية)
 const SLASH_CMDS = [
-  ['/ai', 'اسأل الذكاء الاصطناعي 🤖', 0], ['/help', 'اعرض قائمة الأوامر', 0], ['/online', 'كم واحد متصل هلا', 0],
+  ['/help', 'اعرض قائمة الأوامر', 0], ['/online', 'كم واحد متصل هلا', 0],
   ['/event', 'شغّل حدث: /event coinrain أو /event shop60 60', 1], ['/events', 'لائحة الأحداث المتاحة', 1], ['/event-stop', 'وقّف الحدث الحالي', 1],
   ['/announce', 'إعلان لكل المتصلين 📣', 1], ['/kick', 'اطرد واحد من الغرفة', 1], ['/mutechat', 'اسكت واحد بالشات', 1],
   ['/mutemic', 'اسكت مايك واحد', 1], ['/unmutechat', 'فك سكوت الشات', 1], ['/unmutemic', 'فك سكوت المايك', 1],
@@ -2417,10 +2411,9 @@ async function loadSupport() {
   if (!me || $('sup').hidden) return;
   const { messages } = await api('/api/support');
   $('supLog').replaceChildren();
-  messages.forEach(m => line($('supLog'), (m.from === 'admin' ? '🛡️ المشرف: ' : m.from === 'bot' ? '🤖 بوت الدعم: ' : 'أنت: ') + m.text, m.from === 'user'));
+  messages.filter(m => m.from !== 'bot').forEach(m => line($('supLog'), (m.from === 'admin' ? '🛡️ المشرف: ' : 'أنت: ') + m.text, m.from === 'user'));
 }
 $('supBtn').onclick = () => { $('sup').hidden = !$('sup').hidden; loadSupport(); };
-document.querySelectorAll('[data-supopt]').forEach(b => { b.onclick = async () => { if (await act('/api/support', { text: b.dataset.supopt })) loadSupport(); }; });
 $('supForm').onsubmit = async e => {
   e.preventDefault();
   if (await act('/api/support', { text: $('supMsg').value })) { $('supMsg').value = ''; loadSupport(); }
