@@ -8,14 +8,17 @@ const scrypt = require('util').promisify(crypto.scrypt);
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
 const DB_FILE = path.join(__dirname, 'data.json');
-if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length < 12) console.warn('تحذير: كلمة سر المشرف قصيرة، استخدم 12 خانة أو أكثر عشوائية');
+const TOTP_SECRET = (process.env.ADMIN_TOTP_SECRET || '').toUpperCase().replace(/[^A-Z2-7]/g, ''); // اختياري: رمز من تطبيق Authenticator
+const REG_PER_HOUR = +process.env.REG_PER_HOUR || 8;
+let secLog = []; // سجل الأمان
 const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL, TURN_USER, TURN_PASS, YOUTUBE_API_KEY } = process.env;
 
 // ---------- التخزين ----------
 const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Map();
 const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من حساب جديد
 let news = [], words = [];
-const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice'];
+const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
+let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
 
@@ -42,30 +45,41 @@ async function load() {
   news = db.news || [];
   words = db.words || [];
   off = db.off || {};
+  secLog = db.secLog || [];
   for (const [map, obj] of [[blockedDevices, db.blockedDevices], [blockedIps, db.blockedIps]])
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
   // غرف النسخة القديمة (بالأكواد) بتنتقل بنفس الاسم
-  Object.entries(db.rooms || {}).forEach(([k, v]) => rooms.set(k, { ...v, password: v.password || '', lastActive: Date.now() }));
+  Object.entries(db.rooms || {}).forEach(([k, v]) => rooms.set(k, { ...v, password: v.password || '' }));
 }
 
-let saveTimer = null, saving = Promise.resolve();
-function flush() {
+let saveTimer = null, saving = Promise.resolve(true), lastSaved = '';
+let backup = null; // الحفظ التلقائي، بملف backup.js
+function flush() { // بترجّع true إذا البيانات محفوظة
   clearTimeout(saveTimer);
   saveTimer = null;
   const data = JSON.stringify({
     users: Object.fromEntries(users), rooms: Object.fromEntries([...rooms].filter(([, r]) => !r.private)),
-    tickets: Object.fromEntries(tickets), tokens: Object.fromEntries(tokens), news, words, off,
+    tickets: Object.fromEntries(tickets), tokens: Object.fromEntries(tokens), news, words, off, secLog,
     blockedDevices: Object.fromEntries(blockedDevices), blockedIps: Object.fromEntries(blockedIps),
   });
-  if (RURL && data.length > 900000) console.error('تحذير: حجم البيانات قرّب من حد Upstash (1MB)، الحفظ ممكن يفشل');
   saving = saving
-    .then(() => RURL ? redis(['SET', 'swalif', data]) : fs.promises.writeFile(DB_FILE, data))
-    .catch(e => console.error('فشل الحفظ:', e.message));
+    .then(async () => {
+      if (data === lastSaved) return true;
+      if (RURL) await redis(['SET', 'swalif', data]);
+      else {
+        await fs.promises.writeFile(DB_FILE + '.tmp', data);
+        await fs.promises.rename(DB_FILE + '.tmp', DB_FILE);
+      }
+      lastSaved = data;
+      return true;
+    })
+    .catch(e => { console.error('فشل الحفظ:', e.message); return false; });
   return saving;
 }
 const persist = () => { saveTimer ||= setTimeout(flush, 500); };
-process.on('SIGTERM', () => flush().then(() => process.exit(0)));
-process.on('SIGINT', () => flush().then(() => process.exit(0)));
+const shutdown = () => Promise.all([flush(), backup?.save()]).finally(() => process.exit(0));
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
 
 // ---------- فلتر الألفاظ ----------
 const BAD = ['شرموط', 'شرموطه', 'شراميط', 'عرص', 'معرص', 'منيك', 'منيوك', 'متناك', 'انيكك', 'نيك', 'قحبه', 'قحاب', 'كس', 'كسمك', 'كسختك', 'زب', 'طيز', 'لوطي', 'ديوث', 'عاهره', 'fuck', 'fucker', 'bitch', 'whore', 'pussy', 'dick', 'sharmota'];
@@ -82,10 +96,8 @@ function isBad(text) {
 }
 
 // ---------- أدوات ----------
-const clean = (v, max) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().slice(0, max);
+const clean = (v, max) => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim().slice(0, max);
 const keyOf = name => clean(name, 20).normalize('NFKC').toLowerCase();
-const skel = s => norm(keyOf(s)).replace(/\s+/g, '');
-const nameTaken = (name, except) => { const s = skel(name); for (const [k, u] of users) if (k !== except && skel(u.name) === s) return true; return false; };
 const NAME_RE = /^[\p{L}\p{N}_ ]{3,20}$/u;
 // للحسابات الجديدة: اسم عربي وكلمة سر قوية
 const ARABIC_RE = /^(?=.*[\u0621-\u064A])[\u0621-\u0652\u0660-\u06690-9_ ]{3,20}$/;
@@ -97,50 +109,91 @@ const same = (a, b) => {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 };
 
-let kdfBusy = 0;
-const kdf = async (password, salt) => {
-  if (kdfBusy >= 6) throw Object.assign(new Error('busy'), { busy: true }); // يمنع إغراق السيرفر بعمليات التشفير
-  kdfBusy++;
-  try { return await scrypt(password, salt, 32); } finally { kdfBusy--; }
-};
-const DUMMY = { salt: '00'.repeat(16), hash: '00'.repeat(32) };
+// يمنع انتحال الأسماء: "محـمد" و "محمّد" نفس "محمد"
+const skeleton = v => norm(v).replace(/[\s_]/g, '');
+const RESERVED = ['المشرف', 'مشرف', 'الدعم', 'الدعم الفني', 'الاداره', 'ادمن', 'الادمن', 'سوالف'].map(skeleton);
+const nameTaken = (name, self) => RESERVED.includes(skeleton(name)) || [...users].some(([k, u]) => k !== self && skeleton(u.name) === skeleton(name));
+const cleanRoom = v => clean(String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ''), 30);
+
 async function setPassword(user, password) {
   user.salt = crypto.randomBytes(16).toString('hex');
-  user.hash = (await kdf(password, user.salt)).toString('hex'); // مشفّرة، ما حدا بيقرأها
+  user.hash = (await scrypt(password, user.salt, 32)).toString('hex'); // مشفّرة، ما حدا بيقرأها
 }
 async function checkPassword(user, password) {
-  const real = !!(user?.salt && user?.hash), u = real ? user : DUMMY; // حساب وهمي: نفس الوقت سواء الاسم موجود أو لا
-  const derived = await kdf(password, u.salt);
-  const stored = Buffer.from(u.hash, 'hex');
-  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored) && real;
+  if (!user?.salt || !user?.hash) return false;
+  const derived = await scrypt(password, user.salt, 32);
+  const stored = Buffer.from(user.hash, 'hex');
+  return derived.length === stored.length && crypto.timingSafeEqual(derived, stored);
 }
 
+// ما منصدّق رؤوس الـ IP إلا إذا جاي من وسيط (Render أو Codespaces)، عشان ما حدا يزوّر عنوانه
+const PRIVATE_IP = /^(::1|::ffff:127\.|127\.|10\.|::ffff:10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd])/i;
 const ipOf = req => {
+  const socket = String(req.socket.remoteAddress || '');
   const cf = req.headers['cf-connecting-ip'];
-  if (cf) return String(cf).trim();
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
-  return xff[xff.length - 1] || String(req.socket.remoteAddress || '');
+  if (cf && process.env.RENDER) return String(cf).trim();
+  if (!process.env.RENDER && !PRIVATE_IP.test(socket)) return socket;
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return xff[xff.length - 1] || socket;
 };
-const hits = new Map();
-const sseTickets = new Map(), regLog = new Map();
-const regCount = ip => (regLog.get(ip) || []).filter(t => Date.now() - t < 86400000).length;
-function isBlocked(key, max) {
-  const now = Date.now();
-  return (hits.get(key) || []).filter(t => now - t < 60000).length >= max;
-}
-function hit(key) {
-  const now = Date.now();
-  if (hits.size > 5000) {
-    for (const [k, v] of hits) if (!v.some(t => now - t < 60000)) hits.delete(k);
-    if (hits.size > 5000) hits.clear();
+const hits = new Map(); // key -> أوقات المحاولات
+const recent = (key, ms) => (hits.get(key) || []).filter(t => Date.now() - t < ms);
+const isBlocked = (key, max, ms = 60000) => recent(key, ms).length >= max;
+function hit(key, ms = 60000) {
+  if (hits.size > 20000) { // منشيل الأقدم، بس عدّادات المشرف ما بتنمسح
+    let n = 5000;
+    for (const k of hits.keys()) { if (!k.startsWith('admin')) { hits.delete(k); if (!--n) break; } }
   }
-  const list = (hits.get(key) || []).filter(t => now - t < 60000);
-  list.push(now);
+  const list = recent(key, ms);
+  list.push(Date.now());
   hits.set(key, list);
   return list.length;
 }
-const limited = (key, max) => hit(key) > max;
-setInterval(() => hits.clear(), 3600000);
+const limited = (key, max, ms) => hit(key, ms) > max;
+setInterval(() => hits.forEach((v, k) => { if (!v.some(t => Date.now() - t < 3600000)) hits.delete(k); }), 600000);
+
+function logSec(type, ip, info = '') {
+  secLog = [{ at: Date.now(), type, ip, info: String(info).slice(0, 120) }, ...secLog].slice(0, 200);
+  persist();
+}
+
+// ---------- دخول المشرف: جلسة مؤقتة بدل ما كلمة السر تنبعت مع كل طلب ----------
+const adminSessions = new Map(); // sha(token) -> {at, seen, ip}
+const ADMIN_IDLE = 30 * 60000, ADMIN_MAX = 12 * 3600000;
+let lastTotpStep = 0;
+function totpStep(code) { // TOTP (RFC 6238)
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...TOTP_SECRET].map(c => abc.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from((bits.match(/.{8}/g) || []).map(b => parseInt(b, 2)));
+  const now = Math.floor(Date.now() / 30000);
+  for (const step of [now - 1, now, now + 1]) {
+    const msg = Buffer.alloc(8);
+    msg.writeBigUInt64BE(BigInt(step));
+    const h = crypto.createHmac('sha1', secret).update(msg).digest();
+    const n = (h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1000000;
+    if (step > lastTotpStep && same(code, String(n).padStart(6, '0'))) return step;
+  }
+  return 0;
+}
+function adminSession(req) {
+  const id = sha(req.headers['x-admin-session'] || ''), v = adminSessions.get(id);
+  if (!v) return null;
+  if (Date.now() - v.seen > ADMIN_IDLE || Date.now() - v.at > ADMIN_MAX) { adminSessions.delete(id); return null; }
+  v.seen = Date.now();
+  return id;
+}
+
+// ---------- الصفحات: سياسة CSP بتسمح بس لسكربتنا إحنا ----------
+const pageCache = new Map();
+function page(file) {
+  if (!pageCache.has(file)) {
+    const html = fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\r\n?/g, '\n');
+    const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => "'sha256-" + crypto.createHash('sha256').update(m[1]).digest('base64') + "'");
+    pageCache.set(file, { html, script: hashes.join(' ') });
+  }
+  return pageCache.get(file);
+}
+const csp = script => "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 function send(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -148,14 +201,14 @@ function send(res, status, data) {
 }
 const fail = (res, error, status = 400) => send(res, status, { error });
 
-function readBody(req) {
+function readBody(req, max = 64000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let bytes = 0;
     req.on('error', reject);
     req.on('data', c => {
       bytes += c.length;
-      if (bytes > 650000) { reject(new Error('big')); req.destroy(); return; }
+      if (bytes > max) { reject(new Error('big')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -196,7 +249,7 @@ const person = k => {
   const u = users.get(k), room = online.get(k)?.room;
   if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false };
   return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, fx: u.fx || '', owner: rooms.get(room)?.owner === k,
-    voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat') };
+    voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat'), voiceOff: !!off.voice && !u.admin };
 };
 const music = new Map(); // room -> الأغنية الشغالة
 const musicOf = room => { const m = music.get(room); return m ? { ...m, elapsed: Math.floor((Date.now() - m.startedAt) / 1000) } : null; };
@@ -225,10 +278,6 @@ function sweep() { // بيشيل الباند والميوت لما تخلص م�
     if (r.kicked) for (const [k, t] of Object.entries(r.kicked)) if (Date.now() - t >= 300000) delete r.kicked[k];
   });
   tokens.forEach((v, t) => { const k = tokenKey(v); if (!k || !users.has(k)) tokens.delete(t); });
-  sseTickets.forEach((v, t) => v.until < Date.now() && sseTickets.delete(t));
-  rooms.forEach((r, name) => { // الغرف الفاضية بتنحذف بعد يوم بلا نشاط
-    if (!r.private && !inRoom(name).length && Date.now() - (r.lastActive || 0) > 86400000) { rooms.delete(name); history.delete(name); music.delete(name); persist(); sendRooms(); }
-  });
 }
 setInterval(sweep, 3000);
 function refresh(k) { // يوصّل التغيير لكل اللي بالغرفة
@@ -332,6 +381,7 @@ async function findSong(q) {
   return { id: item.id.videoId, title: item.snippet.title.replace(/&(amp|quot|#39|lt|gt);/g, m => marks[m]) };
 }
 const roomList = () => [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, locked: !!r.password, count: inRoom(name).length }));
+const tickets1 = new Map(); // تذاكر اتصال لمرة وحدة
 const rings = new Map(); // المتصل عليه -> {from, timer}
 const sendOnline = () => { const msg = { type: 'online', list: [...online.keys()].map(person) }; online.forEach((_, k) => push(k, msg)); };
 function endRing(to, note) {
@@ -349,7 +399,6 @@ function leaveRoom(key) {
   if (!c?.room) return;
   const room = c.room;
   c.room = null;
-  if (rooms.has(room)) rooms.get(room).lastActive = Date.now();
   inRoom(room).forEach(k => push(k, { type: 'left', ...person(key) }));
   if (!inRoom(room).length) music.delete(room);
   if (rooms.get(room)?.private) { // المكالمة الخاصة بتخلص لما واحد يطلع
@@ -386,10 +435,10 @@ function login(res, key, welcome) {
 
 // ---------- المسارات ----------
 const pages = { '/': 'index.html', '/admin': 'admin.html' };
-const pageCache = {};
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.length > 100 || String(req.url).length > 500) return fail(res, 'غير موجود', 404);
   const route = req.method + ' ' + url.pathname;
   const ip = ipOf(req);
 
@@ -399,8 +448,10 @@ async function handle(req, res) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'microphone=(self), display-capture=(self), camera=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', csp("'none'"));
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (url.pathname.startsWith('/api/') && limited('ip' + ip, 1500)) return fail(res, 'طلبات كثيرة، استنى دقيقة', 429);
 
   if (req.method === 'POST' && req.headers.origin && req.headers.host) {
     try {
@@ -415,21 +466,23 @@ async function handle(req, res) {
     return res.end(Buffer.from(data.split(',')[1], 'base64'));
   }
 
-  if (req.method === 'GET' && url.pathname === '/extras.js') { // واجهة الميزات الإضافية
+  if (route === 'GET /challenge.js') {
+    if (!quiz) return fail(res, 'غير موجود', 404);
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'extras-client.js')));
+    return res.end(quiz.script);
   }
+
   if (req.method === 'GET' && Object.hasOwn(pages, url.pathname)) {
-    const nonce = crypto.randomBytes(16).toString('base64'), file = pages[url.pathname];
-    const html = (pageCache[file] ||= fs.readFileSync(path.join(__dirname, file), 'utf8')).replace(/<script>/g, `<script nonce="${nonce}">`);
-    res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace("script-src 'self'", `script-src 'self' 'nonce-${nonce}'`));
+    const { html, script } = page(pages[url.pathname]);
+    res.setHeader('Content-Security-Policy', csp("'self' " + script));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(html);
   }
 
   if (route === 'GET /api/events') {
-    if (limited('sse' + ip, 40)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
-    const tk = sseTickets.get(url.searchParams.get('ticket') || ''), key = tk && tk.until > Date.now() ? tk.key : null;
+    const id = sha(url.searchParams.get('ticket')), t = tickets1.get(id);
+    tickets1.delete(id); // التذكرة لمرة وحدة
+    const key = t && t.exp > Date.now() && tokens.has(t.token) ? tokenKey(tokens.get(t.token)) : null;
     if (!key || !users.has(key) || users.get(key).ban) return fail(res, 'سجّل دخول من جديد', 401);
     let c = online.get(key);
     if (!c) online.set(key, c = { room: null });
@@ -453,24 +506,47 @@ async function handle(req, res) {
 
   // ----- المشرف -----
   if (url.pathname.startsWith('/api/admin/')) {
-    if (isBlocked('admin' + ip, 10) || isBlocked('admin-all', 60)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
-    if (!same(req.headers['x-admin-key'] || '', encodeURIComponent(ADMIN_PASSWORD))) {
-      hit('admin' + ip);
-      hit('admin-all');
-      return fail(res, 'كلمة سر المشرف غلط', 401);
+    if (route === 'GET /api/admin/info') return send(res, 200, { totp: !!TOTP_SECRET });
+    if (route === 'POST /api/admin/login') {
+      // 5 محاولات غلط كل ربع ساعة. وإذا في هجوم من عناوين كثيرة، كل عنوان غلط مرة بتسكّر عليه
+      if (isBlocked('admin' + ip, 5, 900000) || (isBlocked('admin-all', 100, 3600000) && isBlocked('admin' + ip, 1, 900000))) return fail(res, 'محاولات كثيرة، استنى ربع ساعة', 429);
+      const body = await readBody(req, 4000);
+      const okPass = same(String(body.password ?? ''), ADMIN_PASSWORD);
+      const step = TOTP_SECRET ? totpStep(String(body.code ?? '').replace(/\s/g, '')) : 1;
+      if (!okPass || !step) {
+        hit('admin' + ip, 900000);
+        hit('admin-all', 3600000);
+        logSec('❌ محاولة دخول مشرف فاشلة', ip, req.headers['user-agent']);
+        await new Promise(r => setTimeout(r, 800));
+        return fail(res, TOTP_SECRET ? 'كلمة السر أو الرمز غلط' : 'كلمة سر المشرف غلط', 401);
+      }
+      if (TOTP_SECRET) lastTotpStep = step;
+      const session = crypto.randomBytes(32).toString('base64url');
+      adminSessions.set(sha(session), { at: Date.now(), seen: Date.now(), ip });
+      logSec('✅ دخول مشرف', ip, req.headers['user-agent']);
+      return send(res, 200, { session });
     }
+    const sid = adminSession(req);
+    if (!sid) return fail(res, 'انتهت الجلسة، ادخل من جديد', 401);
     if (route === 'GET /api/admin/data') {
       return send(res, 200, {
-        permanent: !!RURL, off, news, words: words.map(w => ({ id: w, name: w })),
+        permanent: !!RURL, hasQuiz: !!quiz, backup: backup?.status || null, off, news, secLog, totp: !!TOTP_SECRET, weak: ADMIN_PASSWORD.length < 12, sessions: adminSessions.size, words: words.map(w => ({ id: w, name: w })),
         rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k) })),
         users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
     if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
-    const body = await readBody(req);
+    const body = await readBody(req, 8000);
     const user = users.get(body.id);
-    if (route === 'POST /api/admin/ban') {
+    if (route === 'POST /api/admin/logout') { adminSessions.delete(sid); return send(res, 200, {}); }
+    if (route === 'POST /api/admin/logout-all') { adminSessions.clear(); logSec('🚪 طلّع كل جلسات المشرف', ip); return send(res, 200, {}); }
+    if (route !== 'POST /api/admin/reply') logSec('🛡️ ' + url.pathname.slice(11), ip, user?.name || body.name || body.word || '');
+    if (route === 'POST /api/admin/announce') {
+      const text = clean(body.text, 300);
+      if (!text) return fail(res, 'اكتب الرسالة');
+      online.forEach((_, k) => push(k, { type: 'alert', text }));
+    } else if (route === 'POST /api/admin/ban') {
       const reason = clean(body.reason, 200), message = clean(body.message, 500);
       if (!user) return fail(res, 'المستخدم غير موجود');
       if (!reason) return fail(res, 'اكتب سبب البند');
@@ -501,7 +577,7 @@ async function handle(req, res) {
       const error = renameUser(body.id, name, 'المشرف غيّر اسمك إلى "' + name + '"، ادخل فيه بنفس كلمة السر');
       if (error) return fail(res, error);
     } else if (route === 'POST /api/admin/rename-room') {
-      const error = renameRoom(body.name, clean(body.to, 30));
+      const error = renameRoom(body.name, cleanRoom(body.to));
       if (error) return fail(res, error);
     } else if (route === 'POST /api/admin/role' && user) {
       user.admin = !!body.on;
@@ -514,7 +590,7 @@ async function handle(req, res) {
       off[body.name] = !!body.off;
       if (body.name === 'music' && body.off) [...music.keys()].forEach(room => { music.delete(room); sendMusic(room); });
       if (body.name === 'calls' && body.off) [...rings.keys()].forEach(to => endRing(to, OFF_MSG));
-      online.forEach((_, k) => push(k, { type: 'features', off }));
+      online.forEach((_, k) => { push(k, { type: 'features', off }); refresh(k); });
     } else if (route === 'POST /api/admin/news') {
       const text = clean(body.text, 500);
       const kind = ['update', 'down', 'message'].includes(body.kind) ? body.kind : 'message';
@@ -529,7 +605,7 @@ async function handle(req, res) {
       const word = clean(body.word, 30);
       if (body.remove) words = words.filter(w => w !== word);
       else if (norm(word).replace(/[^\p{L}\p{N}]/gu, '').length < 2) return fail(res, 'اكتب كلمة صحيحة (حرفين على الأقل)');
-      else if (!words.includes(word)) { if (words.length >= 500) return fail(res, 'وصلت الحد الأقصى للكلمات'); words.push(word); }
+      else if (!words.includes(word)) words.push(word);
     } else if (route === 'POST /api/admin/stop-music') {
       music.delete(body.name);
       sendMusic(body.name);
@@ -551,7 +627,7 @@ async function handle(req, res) {
   // ----- الحسابات -----
   if (route === 'POST /api/register' || route === 'POST /api/login') {
     if (limited('auth' + ip, 15)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
-    const body = await readBody(req);
+    const body = await readBody(req, 4000);
     const name = clean(body.name, 20), key = keyOf(name), password = String(body.password ?? '');
     const device = clean(body.device, 64);
     if (!NAME_RE.test(name)) return fail(res, 'الاسم من 3 إلى 20 حرف أو رقم');
@@ -562,18 +638,25 @@ async function handle(req, res) {
       if (!strong(password)) return fail(res, STRONG_MSG);
       if (blockedDevices.has(device) || blockedIps.has(ip)) return fail(res, '🚫 ممنوع تعمل حساب جديد لأنك مبند', 403);
       if (isBad(name)) return fail(res, 'الاسم غير لائق');
-      if (regCount(ip) >= 6) return fail(res, 'وصلت الحد الأقصى للحسابات الجديدة اليوم', 429);
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
+      if (users.size >= 5000) return fail(res, 'وصلنا الحد الأقصى للحسابات', 403);
+      if (isBlocked('reg' + ip, REG_PER_HOUR, 3600000)) return fail(res, 'عملت حسابات كثيرة، استنى ساعة', 429);
       const user = { name, device, ip };
       await setPassword(user, password);
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
+      hit('reg' + ip, 3600000);
       users.set(key, user);
-      regLog.set(ip, [...(regLog.get(ip) || []).filter(t => Date.now() - t < 86400000), Date.now()]);
       return login(res, key, news.filter(n => n.kind === 'update').slice(0, 5));
     } else {
-      if (limited('user' + key + ip, 8) || limited('userall' + key, 60)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
       const user = users.get(key);
-      if (!(await checkPassword(user, password))) return fail(res, 'الاسم أو كلمة السر غلط', 401);
+      // تخمين كلمة السر: 5 غلطات من نفس العنوان، أو 30 على نفس الحساب (صاحبه من عنوانه المعتاد ما بيتأثر)
+      if (isBlocked('lf' + ip + key, 5, 300000) || (isBlocked('lk' + key, 30, 3600000) && user?.ip !== ip)) return fail(res, 'محاولات كثيرة، استنى شوي', 429);
+      const ok = await checkPassword(user || { salt: '00', hash: '00' }, password); // نفس الوقت حتى لو الاسم مش موجود
+      if (!user || !ok) {
+        hit('lf' + ip + key, 300000);
+        if (hit('lk' + key, 3600000) === 10) logSec('⚠️ تخمين كلمة سر حساب', ip, user?.name || name);
+        return fail(res, 'الاسم أو كلمة السر غلط', 401);
+      }
       Object.assign(user, { device: device || user.device, ip });
       if (user.ban) block(key);
     }
@@ -588,9 +671,8 @@ async function handle(req, res) {
 
   if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
-  if (req.method === 'GET' && await extras(route, key, user, {}, res)) return;
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
-  const body = await readBody(req);
+  const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' ? 450000 : 64000);
 
   if (route === 'POST /api/support') { // متاح للمبند كمان عشان يعترض
     if (limited('support' + key, 10)) return fail(res, 'رسائل كثيرة، استنى دقيقة', 429);
@@ -608,13 +690,13 @@ async function handle(req, res) {
   }
   if (user.ban) return fail(res, 'حسابك مبند', 403);
 
-  if (route === 'POST /api/sse-ticket') { // تذكرة قصيرة العمر بدل وضع التوكن الدائم برابط الاتصال
-    if (limited('tick' + key, 30)) return fail(res, 'على مهلك شوي', 429);
-    const ticket = crypto.randomBytes(18).toString('base64url');
-    sseTickets.set(ticket, { key, until: Date.now() + 90000 });
+  if (route === 'POST /api/ticket') { // عشان مفتاح الدخول ما يبين بالرابط ولا بسجلات السيرفرات
+    if (limited('ticket' + key, 40)) return fail(res, 'استنى دقيقة', 429);
+    tickets1.forEach((v, k) => v.exp < Date.now() && tickets1.delete(k));
+    const ticket = crypto.randomBytes(24).toString('base64url');
+    tickets1.set(sha(ticket), { token: sha(token), exp: Date.now() + 30000 });
     return send(res, 200, { ticket });
   }
-  if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -635,7 +717,7 @@ async function handle(req, res) {
   }
   if (route === 'POST /api/avatar') {
     if (limited('avatar' + key, 5)) return fail(res, 'على مهلك شوي', 429);
-    if (!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]{100,40000}$/.test(body.image)) return fail(res, 'صورة غير صالحة');
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,40000}$/.test(body.image)) return fail(res, 'صورة غير صالحة');
     user.avatar = body.image;
     user.av = Date.now();
     persist();
@@ -670,22 +752,28 @@ async function handle(req, res) {
 
   if (route === 'POST /api/create' || route === 'POST /api/join') {
     if (limited('room' + key, 15)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
-    const room = clean(body.room, 30), password = String(body.password ?? '');
+    const room = cleanRoom(body.room), password = String(body.password ?? '').slice(0, 50);
     if (url.pathname === '/api/create') {
       if (off.rooms) return fail(res, OFF_MSG, 403);
-      if (room.length < 2) return fail(res, 'اكتب اسم الغرفة');
+      if (room.length < 2 || room.startsWith('📞')) return fail(res, 'اكتب اسم غرفة صحيح');
       if (isBad(room)) return punish(res, key, 'اسم غرفة');
       if (rooms.has(room)) return fail(res, 'في غرفة بنفس الاسم');
       if (rooms.size >= 100) return fail(res, 'وصلنا الحد الأقصى للغرف');
-      if (!user.admin && [...rooms.values()].filter(r => r.owner === key).length >= 3) return fail(res, 'عندك 3 غرف، الفاضية بتنحذف لحالها بعد يوم');
-      rooms.set(room, { password: password.slice(0, 50), owner: key, lastActive: Date.now() });
+      rooms.set(room, { password: password.slice(0, 50), owner: key });
       persist();
     } else {
       const r = rooms.get(room);
       if (!r || (r.private && !r.private.includes(key))) return fail(res, 'الغرفة غير موجودة');
       if (c.room === room) return send(res, 200, {});
       if (!user.admin && r.kicked && Object.hasOwn(r.kicked, key) && Date.now() - r.kicked[key] < 300000) return fail(res, 'انطردت من هالغرفة، استنى 5 دقايق', 403);
-      if (r.password && !same(r.password, password)) return fail(res, 'كلمة سر الغرفة غلط', 401);
+      if (r.password && !user.admin) { // حد لتخمين كلمة سر الغرفة
+        if (isBlocked('rp' + ip + room, 6, 300000) || (isBlocked('rp*' + room, 40, 300000) && r.owner !== key)) return fail(res, 'محاولات كثيرة على هالغرفة، استنى 5 دقايق', 429);
+        if (!same(r.password, password)) {
+          hit('rp' + ip + room, 300000);
+          hit('rp*' + room, 300000);
+          return fail(res, 'كلمة سر الغرفة غلط', 401);
+        }
+      }
       if (!inRoom(room).includes(key) && inRoom(room).length >= 8) return fail(res, 'الغرفة ممتلئة (8 أشخاص)');
     }
     leaveRoom(key);
@@ -703,7 +791,7 @@ async function handle(req, res) {
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
     if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
     if (image && off.images) return fail(res, OFF_MSG, 403);
-    if (image && !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
+    if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
     const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, at: Date.now() };
@@ -785,53 +873,49 @@ async function handle(req, res) {
   if (route === 'POST /api/signal') {
     if (limited('sig' + key, 240)) return fail(res, 'على مهلك شوي', 429);
     const to = typeof body.to === 'string' ? body.to : '';
-    if (c.room && to && to !== key && online.get(to)?.room === c.room && body.data && typeof body.data === 'object' && !Array.isArray(body.data) && (body.data.description || body.data.candidate) && JSON.stringify(body.data).length < 20000) {
+    if (c.room && to && to !== key && online.get(to)?.room === c.room && body.data && typeof body.data === 'object' && !Array.isArray(body.data) && (body.data.description || body.data.candidate) && JSON.stringify(body.data).length <= 30000) {
       push(to, { type: 'signal', from: key, data: body.data });
     }
     return send(res, 200, {});
   }
+  if (quiz && url.pathname.startsWith('/api/quiz/')) return quiz.route(res, route, key, body);
   fail(res, 'غير موجود', 404);
 }
 
 function enterRoom(key, room) {
   online.get(key).room = room;
-  if (rooms.has(room)) rooms.get(room).lastActive = Date.now();
   const ice = [{ urls: 'stun:stun.l.google.com:19302' }];
   if (TURN_URL) ice.push({ urls: TURN_URL, username: TURN_USER, credential: TURN_PASS });
   const others = inRoom(room).filter(k => k !== key);
   push(key, { type: 'room', room, private: !!rooms.get(room)?.private, ice, me: person(key), members: others.map(person), history: history.get(room) || [] });
   push(key, flags(key));
   push(key, { type: 'music', music: musicOf(room) });
+  quiz?.enter(key, room);
   others.forEach(k => push(k, { type: 'joined', ...person(key) }));
   sendRooms();
 }
 
-const extras = require('./extras')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, isMuted });
+try {
+  quiz = require('./challenge.js')({ users, online, push, inRoom, limited, send, fail, persist, wallet, isOff: () => !!off.quiz });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('challenge.js:', e.message); }
 
-load().then(() => {
+try {
+  backup = require('./backup.js')({ history, rooms, redis, remote: !!RURL, flush });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('backup.js:', e.message); }
+
+load().then(async () => {
+  await backup?.restore();
   const server = http.createServer((req, res) => handle(req, res).catch(e => {
     console.error(e.message);
-    if (!res.headersSent) e.busy ? fail(res, 'السيرفر مشغول، جرّب بعد ثواني', 503) : fail(res, 'طلب غير صالح');
+    if (!res.headersSent) fail(res, 'طلب غير صالح');
   }));
-  server.headersTimeout = 15000;
-  server.requestTimeout = 30000; // يمنع الطلبات البطيئة اللي بتحجز الاتصالات
+  server.headersTimeout = 15000; // ضد الطلبات البطيئة اللي بتعلّق السيرفر
+  server.requestTimeout = 30000;
+  server.maxHeadersCount = 60;
   server.listen(PORT, () => {
     console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
+    if (process.env.ADMIN_PASSWORD && ADMIN_PASSWORD.length < 12) console.log('تنبيه: كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر');
     if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
   });
   setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
 }).catch(e => { console.error('ما قدرت أقرأ قاعدة البيانات:', e.message); process.exit(1); });
-const {
-  savePlayerState,
-  restorePlayerState,
-  startAutoBackup
-} = require('./backup');
-
-// 1. حفظ تلقائي كل 30 ثانية لقائمة اللاعبين أو المستخدمين النشطين
-startAutoBackup(() => activePlayersList, 30000);
-
-// 2. حفظ فوري عند خروج اللاعب أو تحديث أغراضه/بياناته
-// savePlayerState(player.id, { inventory: player.inventory, score: player.score, position: player.position });
-
-// 3. استعادة تلقائية عند دخول اللاعب مرة أخرى بعد الريستارت
-// const saved = restorePlayerState(player.id);

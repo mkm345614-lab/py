@@ -27,9 +27,19 @@
 <body>
 <h2>🔐 لوحة المشرف</h2>
 <form id="f">
-  <input id="key" type="password" placeholder="كلمة سر المشرف">
-  <button>دخول / تحديث</button>
+  <input id="key" type="password" placeholder="كلمة سر المشرف" autocomplete="current-password">
+  <input id="code" inputmode="numeric" maxlength="7" placeholder="رمز Authenticator" autocomplete="one-time-code" hidden>
+  <button>دخول</button>
 </form>
+<div id="topBar" hidden>
+  <button id="refresh" class="alt">🔄 تحديث</button>
+  <button id="out1" class="alt">🚪 خروج</button>
+  <div class="card">
+    <b>📣 رسالة فورية للكل (بتطلع بنص الشاشة)</b>
+    <input id="announce" maxlength="300" placeholder="اكتب الرسالة..." style="width:100%">
+    <button id="announceBtn">إرسال هلأ</button>
+  </div>
+</div>
 <p id="err" class="warn"></p>
 <div id="stats" hidden></div>
 <nav id="tabs" hidden>
@@ -39,6 +49,7 @@
   <button data-tab="news">📢 الأخبار</button>
   <button data-tab="features">⚙️ الخاصيات</button>
   <button data-tab="words">🚫 الكلمات الممنوعة</button>
+  <button data-tab="security">🛡️ الأمان</button>
 </nav>
 <div id="out"></div>
 
@@ -67,7 +78,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let data = null, tab = 'users', banId = null, searchQ = '';
+let data = null, tab = 'users', banId = null, searchQ = '', session = '';
 
 function el(tag, text, parent, cls) {
   const e = document.createElement(tag);
@@ -77,7 +88,7 @@ function el(tag, text, parent, cls) {
   return e;
 }
 async function api(path, body) {
-  const headers = { 'x-admin-key': encodeURIComponent($('key').value) };
+  const headers = { 'x-admin-session': session };
   if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch('/api/admin/' + path, {
     method: body ? 'POST' : 'GET',
@@ -85,13 +96,21 @@ async function api(path, body) {
     body: body && JSON.stringify(body),
   });
   const json = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'login') locked();
   if (!r.ok) throw new Error(json.error || 'خطأ في الاتصال (' + r.status + ')');
   return json;
+}
+function locked() { // الجلسة خلصت: منخفي كل البيانات
+  session = '';
+  data = null;
+  $('f').hidden = false;
+  for (const id of ['tabs', 'stats', 'topBar']) $(id).hidden = true;
+  $('out').replaceChildren();
 }
 async function load() {
   try {
     data = await api('data');
-    $('tabs').hidden = false;
+    $('tabs').hidden = $('topBar').hidden = false;
     $('stats').hidden = false;
     const onlineCount = data.users.filter(u => u.online).length;
     $('stats').replaceChildren();
@@ -100,8 +119,9 @@ async function load() {
       '🟢 ' + onlineCount + ' متصل',
       '🚪 ' + data.rooms.length + ' غرفة',
       '🛠️ ' + data.tickets.length + ' تذكرة',
+      ...(data.backup ? [data.backup.error ? '❌ الحفظ: ' + data.backup.error : '💾 آخر حفظ: ' + (data.backup.at ? new Date(data.backup.at).toLocaleTimeString('ar') : 'لسا') + (data.backup.remote ? ' (Upstash)' : ' (على السيرفر بس)')] : []),
     ]) el('span', txt, $('stats'));
-    $('err').textContent = data.permanent ? '' : '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.';
+    $('err').textContent = [!data.permanent && '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.', data.weak && '⚠️ كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر.'].filter(Boolean).join(' ');
     render();
   } catch (e) { $('err').textContent = e.message; }
 }
@@ -115,11 +135,24 @@ function render() {
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
   if (tab === 'features') {
     const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة', chat: '💬 الكتابة بالشات (طفّيها = ميوت للكل)', voice: '🎙️ المايك (طفّيها = ميوت صوت للكل)' };
+    if (data.hasQuiz) names.quiz = '⚡ تحدي السرعة';
     for (const [name, label] of Object.entries(names)) {
       const c = el('div', '', out, 'card');
       el('b', (data.off[name] ? '🔴 مطفية: ' : '🟢 شغالة: ') + label, c);
       el('div', '', c);
       el('button', data.off[name] ? 'شغّلها' : 'طفّيها', c, data.off[name] ? 'alt' : 'danger').onclick = () => run('feature', { name, off: !data.off[name] });
+    }
+    return;
+  }
+  if (tab === 'security') {
+    const c = el('div', '', out, 'card');
+    el('div', (data.totp ? '✅ الدخول بخطوتين مفعّل' : '⚠️ الدخول بخطوتين مش مفعّل (ضيف ADMIN_TOTP_SECRET على Render)'), c);
+    el('div', 'جلسات المشرف المفتوحة: ' + data.sessions, c);
+    el('button', 'طلّع كل الجلسات', c, 'danger').onclick = () => run('logout-all', {});
+    for (const x of data.secLog) {
+      const row = el('div', '', out, 'card');
+      el('b', x.type + (x.info ? ': ' + x.info : ''), row);
+      el('div', new Date(x.at).toLocaleString('ar') + ' | ' + x.ip, row);
     }
     return;
   }
@@ -231,7 +264,23 @@ function renderUsersOnly() {
     };
   }
 }
-$('f').onsubmit = e => { e.preventDefault(); load(); };
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    ({ session } = await api('login', { password: $('key').value, code: $('code').value }));
+    $('key').value = $('code').value = '';
+    $('f').hidden = true;
+    await load();
+  } catch (e) { $('err').textContent = e.message; }
+};
+fetch('/api/admin/info').then(r => r.json()).then(x => { $('code').hidden = !x.totp; }).catch(() => {});
+$('refresh').onclick = load;
+$('out1').onclick = async () => { await api('logout', {}).catch(() => {}); locked(); $('err').textContent = ''; };
+$('announceBtn').onclick = async () => {
+  if (!$('announce').value.trim()) return;
+  try { await api('announce', { text: $('announce').value }); $('announce').value = ''; $('err').textContent = '✅ انبعتت'; }
+  catch (e) { $('err').textContent = e.message; }
+};
 $('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; load(); } };
 $('banCancel').onclick = () => $('banBox').close();
 let muting = null;
