@@ -28,6 +28,26 @@
   details { margin-top: 6px; }
   summary { cursor: pointer; color: #c4b5fd; }
   .rowbtns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+  .fx-badge { position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 7px 16px; border-radius: 999px; font-weight: 800; white-space: nowrap; }
+  .fx-name { position: relative; z-index: 1; }
+  .fx-glow { background: linear-gradient(135deg,#0ea5e933,#6366f133); border: 1px solid #38bdf8; } .fx-glow .fx-name { color: #bae6fd; text-shadow: 0 0 8px #38bdf8; }
+  .fx-rainbow { background: linear-gradient(135deg,#f43f5e33,#facc1533,#38bdf833); border: 1px solid #f472b6; } .fx-rainbow .fx-name { color: #f9a8d4; }
+  .fx-fire { background: linear-gradient(135deg,#431407,#7c2d12); border: 1px solid #fb923c; } .fx-fire .fx-name { color: #fdba74; }
+  .fx-ice { background: linear-gradient(135deg,#082f49,#155e75); border: 1px solid #67e8f9; } .fx-ice .fx-name { color: #a5f3fc; }
+  .fx-gold { background: linear-gradient(135deg,#451a03,#b45309); border: 1px solid #fbbf24; } .fx-gold .fx-name { color: #fde68a; }
+  .fx-neon { background: #0f172a; border: 1px solid #e879f9; } .fx-neon .fx-name { color: #f5d0fe; text-shadow: 0 0 8px #e879f9; }
+  .fx-lightning { background: #172554; border: 1px solid #60a5fa; } .fx-lightning .fx-name { color: #bfdbfe; }
+  .fx-royal { background: linear-gradient(135deg,#581c87,#86198f); border: 1px solid #d8b4fe; } .fx-royal .fx-name { color: #e9d5ff; }
+  .fx-sakura { background: linear-gradient(135deg,#831843,#9d174d); border: 1px solid #f9a8d4; } .fx-sakura .fx-name { color: #fbcfe8; }
+  .fx-galaxy { background: radial-gradient(circle,#312e81,#0f172a); border: 1px solid #a5b4fc; } .fx-galaxy .fx-name { color: #c7d2fe; }
+  .fx-shadow { background: #000; border: 1px solid #6b7280; } .fx-shadow .fx-name { color: #e5e7eb; text-shadow: 0 0 6px #000; }
+  .fx-dragon { background: linear-gradient(135deg,#052e16,#166534); border: 1px solid #4ade80; } .fx-dragon .fx-name { color: #bbf7d0; }
+  .fx-phoenix { background: linear-gradient(135deg,#7c2d12,#dc2626); border: 1px solid #fdba74; } .fx-phoenix .fx-name { color: #ffedd5; }
+  #fxBox { width: min(560px, 94vw); text-align: right; }
+  .fxGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 55vh; overflow-y: auto; margin-top: 8px; }
+  .fxPick { background: #1e293b; border: 1px solid #344054; border-radius: 14px; padding: 10px 6px; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .fxPick:hover { border-color: #a78bfa; }
+  .fxPick small { color: #98a2b3; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -59,6 +79,7 @@
   <button data-tab="reports">🚩 البلاغات</button>
   <button data-tab="words">🚫 الكلمات الممنوعة</button>
   <button data-tab="security">🛡️ الأمان</button>
+  <button data-tab="events">🎉 الأحداث</button>
 </nav>
 <div id="out"></div>
 
@@ -85,6 +106,14 @@
   <button id="muteCancel" class="alt">إلغاء</button>
 </dialog>
 
+<dialog id="fxBox">
+  <h3>🎁 عطي تأثير لـ <span id="fxUser"></span></h3>
+  <input id="fxSearch" placeholder="🔍 دور على تأثير بالاسم..." style="width:100%">
+  <div id="fxGrid" class="fxGrid"></div>
+  <button id="fxCancel" class="alt">إلغاء</button>
+</dialog>
+<script>window.FX = []; window.DRAW = {};</script>
+<script src="/extras-fx.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let data = null, tab = 'users', banId = null, searchQ = '', session = '', dmData = null, dmQ = '', dmTimer = null;
@@ -140,13 +169,56 @@ async function load() {
 async function run(path, body) {
   try { await api(path, body); await load(); } catch (e) { alert(e.message); }
 }
+// 🎁 منتقي التأثيرات البصري: معاينة حيّة لكل تأثير بدل كتابة الرمز
+let fxTarget = null;
+function renderFxGrid(q) {
+  const grid = $('fxGrid');
+  grid.replaceChildren();
+  const entries = Object.entries(data.shop || {}).filter(([id, s]) => !q || id.includes(q) || s.name.toLowerCase().includes(q));
+  if (!entries.length) { grid.textContent = 'ما في تأثيرات مطابقة'; return; }
+  for (const [id, s] of entries) {
+    const b = el('button', '', grid, 'fxPick');
+    const prev = el('span', '', b, 'fx-badge fx-' + id);
+    el('span', s.name, prev, 'fx-name');
+    el('small', s.exclusive === 'presence' ? '🔒 حصري حضور' : s.exclusive === 'staff' ? '🛡️ تأثير إدارة' : s.exclusive === 'admin' ? '👑 سريالي' : (s.price ? '🛒 ' + s.price + ' قطعة' : 'مجاني'), b);
+    b.onclick = () => { const t = fxTarget; $('fxBox').close(); if (t) run('grant-fx', { id: t.id, fx: id }); };
+  }
+}
+function openFxPicker(item) {
+  fxTarget = item;
+  $('fxUser').textContent = item.name;
+  $('fxSearch').value = '';
+  renderFxGrid('');
+  $('fxBox').showModal();
+}
+$('fxSearch').oninput = e => renderFxGrid(e.target.value.trim().toLowerCase());
+$('fxCancel').onclick = () => $('fxBox').close();
 
 function render() {
   const out = $('out');
   out.replaceChildren();
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === tab);
+  if (tab === 'events') {
+    const cur = data.event;
+    const head = el('div', '', out, 'card');
+    el('b', cur ? '🎉 الحدث الشغال: ' + cur.name : 'ما في حدث شغال هلا', head);
+    if (cur) {
+      el('div', cur.desc + ' • لحد ' + new Date(cur.endsAt).toLocaleString('ar'), head);
+      el('button', '🏁 وقّف الحدث', head, 'danger').onclick = () => run('event-stop', {});
+    }
+    for (const ev of data.events || []) {
+      const c = el('div', '', out, 'card');
+      el('b', ev.name + (cur?.id === ev.id ? ' ▶️ شغال' : ''), c);
+      el('div', ev.desc, c);
+      const mins = el('input', '', c);
+      mins.type = 'number'; mins.value = ev.mins; mins.min = 1; mins.max = 1440; mins.style.width = '110px';
+      el('span', ' دقيقة ', c);
+      el('button', '🎉 بدء الحدث', c).onclick = () => run('event', { id: ev.id, mins: +mins.value || ev.mins });
+    }
+    return;
+  }
   if (tab === 'features') {
-    const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة', chat: '💬 الكتابة بالشات (طفّيها = ميوت للكل)', voice: '🎙️ المايك (طفّيها = ميوت صوت للكل)' };
+    const names = { register: '📝 عمل حسابات جديدة', rooms: '🚪 إنشاء غرف', music: '🎵 الأغاني', images: '🖼️ صور الشات', screen: '🖥️ مشاركة الشاشة', calls: '📞 المكالمات الخاصة', chat: '💬 الكتابة بالشات (طفّيها = ميوت للكل)', voice: '🎙️ المايك (طفّيها = ميوت صوت للكل)', lockdown: '🔒 إغلاق أمني (يسكّر الدخول والشات والتسجيل)', freezeImages: '🧊 تجميد رفع الصور', strictAuth: '🛡️ أمان صارم (كلمة سر التسجيل 14+ خانة)' };
     if (data.hasQuiz) names.quiz = '⚡ تحدي السرعة';
     for (const [name, label] of Object.entries(names)) {
       const c = el('div', '', out, 'card');
@@ -161,6 +233,12 @@ function render() {
     el('div', (data.totp ? '✅ الدخول بخطوتين مفعّل' : '⚠️ الدخول بخطوتين مش مفعّل (ضيف ADMIN_TOTP_SECRET على Render)'), c);
     el('div', 'جلسات المشرف المفتوحة: ' + data.sessions, c);
     el('button', 'طلّع كل الجلسات', c, 'danger').onclick = () => run('logout-all', {});
+    const rc = el('div', '', out, 'card');
+    el('b', '📡 أكثر العدادات (محاولات/طلبات)', rc);
+    for (const r of data.risk || []) el('div', r.k + ' — ' + r.n, rc);
+    const ac = el('div', '', out, 'card');
+    el('b', '🧾 سجل أعمال المشرف (تدقيق Audit)', ac);
+    for (const x of (data.audit || []).slice(0, 40)) el('div', new Date(x.at).toLocaleString('ar') + ' — ' + x.action + (x.info ? ' (' + x.info + ')' : '') + ' | ' + x.ip, ac);
     for (const x of data.secLog) {
       const row = el('div', '', out, 'card');
       el('b', x.type + (x.info ? ': ' + x.info : ''), row);
@@ -323,10 +401,7 @@ function renderUsersOnly() {
       if (amount) run('coins', { id: item.id, amount });
     };
     el('button', item.admin ? 'سحب الأدمن' : '🛡️ اعطيه أدمن', c, 'alt').onclick = () => run('role', { id: item.id, on: !item.admin });
-    el('button', '🎁 اعطيه تأثير حصري', c, 'alt').onclick = () => {
-      const fx = prompt('رمز التأثير الحصري (مثال: surreal للسريالي، pres365، pres1095، staffcrown، staffeye):');
-      if (fx) run('grant-fx', { id: item.id, fx: fx.trim() });
-    };
+    el('button', '🎁 اعطيه تأثير (شوفهم)', c, 'alt').onclick = () => openFxPicker(item);
     if (item.hasAvatar) el('button', 'حذف صورته', c, 'alt').onclick = () => run('remove-avatar', { id: item.id });
     if (item.room) el('div', 'بالغرفة: ' + item.room, c);
     if (item.ban) {

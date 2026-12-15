@@ -250,9 +250,24 @@
   @keyframes pop { from { opacity: 0; transform: scale(.6); } }
   @keyframes ringBell { 20%, 60% { transform: rotate(18deg); } 40%, 80% { transform: rotate(-18deg); } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+  #watermark { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+  #watermark i { position: absolute; font-style: normal; font-weight: 800; font-size: 22px; color: #ffffff14; transform: rotate(-24deg); letter-spacing: 2px; text-shadow: 0 1px 0 #0003; }
+  body.light #watermark i { color: #00000012; }
+  #eventBanner { margin: 8px 0; padding: 10px 14px; border-radius: 14px; background: linear-gradient(90deg, #7c3aed88, #ec489955); border: 1px solid #a855f7; font-weight: 700; text-align: center; animation: pop .4s ease; }
+  #slashMenu { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 40vh; overflow: auto; }
+  #slashMenu button { text-align: right; padding: 9px 12px; border-radius: 10px; }
+  #slashMenu button small { display: block; color: #98a2b3; font-weight: 400; }
+  #people .person.micoff { border-color: #7f1d1d; opacity: .85; }
+  #people .person.micoff .av-wrap { filter: grayscale(.7); }
+  .screen.my-screen { outline: 2px solid #22c55e; }
+  .supOpts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .supOpts button { flex: 1 1 42%; font-size: 13px; padding: 8px 6px; }
+  @keyframes fxPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+  .fx-badge { animation: fxPulse 2.6s ease-in-out infinite; }
 </style>
 </head>
 <body>
+<div id="watermark" aria-hidden="true"></div>
 <main>
   <div id="toast" hidden></div>
   <div id="ring" hidden>
@@ -300,7 +315,7 @@
   </dialog>
   <header>
     <h2>💬 سوالف <span id="connBadge" hidden></span></h2>
-    <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <button class="alt" id="shopBtn" title="المتجر">🛒</button> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
+    <div id="who" hidden><button class="alt" id="myAvatar" title="غيّر صورتك">📷</button> <input id="avatarFile" type="file" accept="image/*" hidden> <b id="myName"></b> <button class="alt" id="friendsBtn" title="الأصدقاء">👥</button> <button class="alt" id="shopBtn" title="المتجر">🛒</button> <button class="alt" id="gear" title="الإعدادات">⚙️</button> <button class="alt" id="logout">تسجيل خروج</button></div>
   </header>
   <div id="err"></div>
 
@@ -324,6 +339,14 @@
     </div>
     <label><input type="checkbox" id="sfxToggle">أصوات التنبيه</label>
     <label><input type="checkbox" id="fxToggle">✨ تأثيرات متحركة (طفّيها إذا جوالك بطيء)</label>
+    <label>قوة التأثيرات: <b id="fxPowValue"></b></label>
+    <input id="fxPow" type="range" min="0" max="2" step="0.25">
+    <label>جودة الصور بالشات</label>
+    <select id="imgQ"><option value="high">عالية (واضحة)</option><option value="med">متوسطة (متوازنة)</option><option value="low">منخفضة (سريعة وخفيفة)</option></select>
+    <label><input type="checkbox" id="showOnline">👁️ اظهر حالتي (متصل/غير متصل) للناس</label>
+    <label>🖼️ تأثير بروفايلي العام</label>
+    <select id="profileFx"></select>
+    <small>تأثير البروفايل يظهر ببروفايلك العام (مثل ديسكورد) منفصلاً عن تأثير اسمك بالشات.</small>
     <h4>🚀 البوست</h4>
     <p id="boostInfo">البوست بـ 100,000 قطعة 🪙 وبيعطيك شارة 🚀 جنب اسمك بالشات، وكل بوست بيرفع مستواك.</p>
     <button id="boostBtn" class="alt">🚀 اشترِ بوست — 100,000 🪙</button>
@@ -392,6 +415,7 @@
 
   <section id="room" class="card" hidden>
     <b id="title"></b>
+    <div id="eventBanner" hidden></div>
     <div id="screens"></div>
     <div id="people"></div>
     <p id="muteNote"></p>
@@ -414,6 +438,7 @@
         <p id="songTitle"></p>
         <div id="player"></div>
         <div class="row">
+          <button id="songLoop" class="alt">🔁 كرر الأغنية</button>
           <button id="songMine" class="alt">🔇 وقّفها عندي</button>
           <button id="songStop" class="off">⏹️ وقّفها للكل</button>
         </div>
@@ -422,6 +447,7 @@
     <div id="panelChat" class="panel">
     <div class="panelHead"><b>💬 الشات</b><button type="button" class="alt fit" data-close>✕</button></div>
     <div id="log" class="log"></div>
+    <div id="slashMenu" hidden></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
       <button type="button" class="alt fit" id="emojiBtn" title="إيموجي">😀</button>
@@ -439,6 +465,13 @@
     <div id="sup" hidden>
       <div class="panelHead"><b>🛠️ الدعم الفني</b><button type="button" class="alt fit" id="supClose">✕</button></div>
       <div id="supLog" class="log" style="height:22vh"></div>
+      <div class="supOpts">
+        <button type="button" class="alt" data-supopt="1">🚩 بلاغ عن مستخدم</button>
+        <button type="button" class="alt" data-supopt="2">🛠️ مشكلة تقنية</button>
+        <button type="button" class="alt" data-supopt="3">🪙 حساب وعملات</button>
+        <button type="button" class="alt" data-supopt="4">💡 اقتراح</button>
+        <button type="button" class="alt" data-supopt="5">🤖 اسأل الذكاء الاصطناعي</button>
+      </div>
       <form id="supForm" class="row">
         <input id="supMsg" placeholder="اكتب مشكلتك..." maxlength="500" autocomplete="off">
         <button class="fit">إرسال</button>
@@ -454,7 +487,19 @@ let song = null, songOff = false, chatMuted = false, voiceMuted = false;
 const silenced = new Set();
 let queue = Promise.resolve(), outbox = Promise.resolve();
 let off = {}, onlineList = [], roomListCache = [], mine = {}, registering = false, raw = null, rawSource = null, gain = null;
-const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true, sfx: true, scrFps: 30, scrRes: 720, fx: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true, sfx: true, scrFps: 30, scrRes: 720, fxPow: 1, imgQ: 'high', fx: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+let curEvent = null, eventTimer = null;
+(function fillWatermark() { const w = $('watermark'); if (!w) return; for (let i = 0; i < 16; i++) { const s = document.createElement('i'); s.textContent = 'سوالف 💬'; s.style.top = (4 + (i % 4) * 26) + '%'; s.style.left = (2 + Math.floor(i / 4) * 26) + '%'; w.append(s); } })();
+function setEvent(ev) {
+  curEvent = ev;
+  const bb = $('boostBtn'); if (bb) bb.textContent = ev?.boostHalf ? '🚀 اشترِ بوست — 50,000 🪙 (عرض الحدث)' : '🚀 اشترِ بوست — 100,000 🪙';
+  clearInterval(eventTimer);
+  const b = $('eventBanner');
+  if (!ev) { b.hidden = true; b.textContent = ''; return; }
+  b.hidden = false;
+  const tick = () => { const left = Math.max(0, Math.round((ev.endsAt - Date.now()) / 1000)); b.textContent = '🎉 ' + ev.name + ' — ' + ev.desc + ' • باقي ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); if (!left) setEvent(null); };
+  tick(); eventTimer = setInterval(tick, 1000);
+}
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch {}
 const info = new Map(), peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
@@ -659,7 +704,7 @@ async function pick(input, size, square, path, maxLen) {
 $('myAvatar').onclick = () => $('avatarFile').click();
 $('avatarFile').onchange = async () => { const r = await pick($('avatarFile'), 128, true, '/api/avatar', 38000); if (r) { me.av = r.av; showAvatar(me.id, r.av); } };
 $('picBtn').onclick = () => { if (!chatBlocked()) $('picFile').click(); };
-$('picFile').onchange = () => pick($('picFile'), 900, false, '/api/chat', 380000);
+$('picFile').onchange = () => { const q = prefs.imgQ || 'high'; const cfg = q === 'low' ? [560, 120000] : q === 'med' ? [800, 240000] : [1000, 390000]; pick($('picFile'), cfg[0], false, '/api/chat', cfg[1]); };
 
 function chatLine(m) {
   const box = $('log');
@@ -1448,7 +1493,7 @@ function drawFx(rec, now) {
   if (rec.last && now - rec.last < (small ? 30 : 15)) return; // الأسماء الصغيرة 30 إطار عشان البطارية
   const dt = rec.last ? Math.min(3, (now - rec.last) / 16.7) : 1;
   rec.last = now;
-  const k = Math.max(0.75, Math.min(2.4, bh / 28));
+  const k = Math.max(0.75, Math.min(2.4, bh / 28)) * Math.max(0.15, Number(prefs.fxPow) || 1);
   const padX = Math.round(30 * k), padY = Math.round(24 * k);
   const w = bw + padX * 2, h = bh + padY * 2, dpr = Math.min(window.devicePixelRatio || 1, 2);
   const key = w + 'x' + h + 'x' + dpr;
@@ -1647,7 +1692,8 @@ async function handle(m) {
   else if (m.type === 'news') showNews(m.list);
   else if (m.type === 'alert') announce(m.text);
   else if (m.type === 'online') showOnline(onlineList = m.list);
-  else if (m.type === 'features') { off = m.off; applyFeatures(); }
+  else if (m.type === 'features') { off = m.off; applyFeatures(); if ('event' in m) setEvent(m.event); }
+  else if (m.type === 'event') setEvent(m.event);
   else if (m.type === 'ring') ringing(m.who, true);
   else if (m.type === 'calling') ringing(m.who, false);
   else if (m.type === 'ringEnd') { stopRing(); if (m.note) toast(m.note); }
@@ -1665,7 +1711,11 @@ async function handle(m) {
     wallet = m;
     if (me && changed) applyFx($('myName'), me.name, wallet.fx);
     renderShop();
-    $('boostInfo').textContent = m.boosts ? '🚀 عندك بوست مستوى ' + m.boosts + ' (شارة 🚀×' + m.boosts + ' جنب اسمك بالشات) — كل بوست جديد بـ 100,000 قطعة وبيرفع مستواك.' : 'البوست بـ 100,000 قطعة 🪙 وبيعطيك شارة 🚀 جنب اسمك بالشات، وكل بوست بيرفع مستواك.';
+    $('boostInfo').textContent = m.boosts ? '🚀 عندك بوست مستوى ' + m.boosts + ' — كل بوست جديد يرفع مستواك.' : 'البوست الكبير بـ 100,000 قطعة 🪙 (بأحداث البوست 50 ألف) وبيعطيك شارة 🚀 جنب اسمك بالشات.';
+    $('boostBtn').textContent = curEvent?.boostHalf ? '🚀 اشترِ بوست — 50,000 🪙 (عرض الحدث)' : '🚀 اشترِ بوست — 100,000 🪙';
+    const pfxSel = $('profileFx');
+    if (pfxSel) { const cur = pfxSel.value || m.pfx || ''; pfxSel.replaceChildren(); const o0 = el('option', 'بدون تأثير بروفايل', pfxSel); o0.value = ''; (m.owned || []).forEach(id => { const o = el('option', (m.shop?.[id]?.name || id), pfxSel); o.value = id; }); pfxSel.value = (m.owned || []).includes(cur) ? cur : (m.pfx || ''); }
+    const so = $('showOnline'); if (so) so.checked = m.showOnline !== false;
     const pdays = Math.floor((m.presence || 0) / 86400);
     const nextP = PRESENCE_UI.find(([pid, d]) => d > pdays && !(m.owned || []).includes(pid));
     $('presenceInfo').textContent = !nextP ? '🏆 وقت حضورك: ' + pdays + ' يوم — فتحت كل تأثيرات الحضور الحصرية!' : '⏳ وقت حضورك التراكمي: ' + pdays + ' يوم • أقرب تأثير حصري: «' + nextP[2] + '» بعد ' + (nextP[1] - pdays) + ' يوم حضور. خليك قاعد بمكانك واترك التطبيق مفتوح 🎁';
@@ -1707,8 +1757,37 @@ $('chatForm').onsubmit = async e => {
   const text = $('msg').value.trim();
   if (!text) return;
   $('msg').value = '';
+  $('slashMenu').hidden = true;
   await act('/api/chat', { text });
 };
+// ⌨️ قائمة أوامر / : اكتب / بالشات وتطلع لك كل الأوامر (للمشرف أوامر إضافية)
+const SLASH_CMDS = [
+  ['/ai', 'اسأل الذكاء الاصطناعي 🤖', 0], ['/help', 'اعرض قائمة الأوامر', 0], ['/online', 'كم واحد متصل هلا', 0],
+  ['/event', 'شغّل حدث: /event coinrain أو /event shop60 60', 1], ['/events', 'لائحة الأحداث المتاحة', 1], ['/event-stop', 'وقّف الحدث الحالي', 1],
+  ['/announce', 'إعلان لكل المتصلين 📣', 1], ['/kick', 'اطرد واحد من الغرفة', 1], ['/mutechat', 'اسكت واحد بالشات', 1],
+  ['/mutemic', 'اسكت مايك واحد', 1], ['/unmutechat', 'فك سكوت الشات', 1], ['/unmutemic', 'فك سكوت المايك', 1],
+  ['/ban', 'بند: /ban @الاسم | دقائق | سبب', 1], ['/unban', 'فك البند عن واحد', 1],
+  ['/coins', 'عطي قطع: /coins @الاسم 500', 1], ['/givefx', 'عطي تأثير: /givefx glow @الاسم', 1],
+  ['/stopmusic', 'وقّف الأغنية للكل', 1], ['/loop', 'تكرار الأغنية: /loop on أو off', 1],
+];
+function renderSlash() {
+  const v = $('msg').value, box = $('slashMenu');
+  if (!v.startsWith('/')) { box.hidden = true; return; }
+  const admin = !!(me?.admin || mine.admin);
+  const list = SLASH_CMDS.filter(([c, , a]) => (!a || admin) && c.toLowerCase().includes(v.toLowerCase().split(/\s/)[0]));
+  if (!list.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.replaceChildren();
+  for (const [cmd, desc] of list) {
+    const b = el('button', '', box, 'alt');
+    b.type = 'button';
+    el('b', cmd, b);
+    el('small', desc, b);
+    b.onclick = () => { $('msg').value = cmd + ' '; box.hidden = true; $('msg').focus(); };
+  }
+}
+$('msg').addEventListener('input', renderSlash);
+$('msg').addEventListener('blur', () => setTimeout(() => { $('slashMenu').hidden = true; }, 250));
 
 function saveMember(p) {
   members.set(p.id, p.name);
@@ -1720,14 +1799,14 @@ function showPeople() {
   const boss = mine.owner || mine.admin;
   for (const [id, name] of [[me.id, me.name + ' (أنت)'], ...members]) {
     const p = id === me.id ? mine : info.get(id) || {};
-    const row = el('div', '', $('people'), 'person');
+    const row = el('div', '', $('people'), 'person' + (p.micKnown && !p.micOn ? ' micoff' : ''));
     row.dataset.id = id;
     const avWrap = el('div', '', row, avFxClass(p.fx));
     if (p.av) el('img', '', avWrap, 'avatar').src = avatarUrl(id, p.av);
     else el('div', name[0], avWrap, 'avatar');
     const label = el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : ''), row);
     fxEl('span', name, label, p.fx);
-    label.append((silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : '') + (p.dnd ? ' 🌙' : '') + (p.mood ? ' ' + p.mood : ''));
+    label.append((silenced.has(id) ? ' 🔇' : '') + (p.micKnown ? (p.micOn ? ' 🎙️' : ' 🔇 المايك مقفول') : '') + (p.deafOn ? ' 🔈 الصوت مقفول عنده' : '') + (p.hand ? ' ✋' : '') + (p.title ? ' 🏅 ' + p.title : '') + (p.clan ? ' [' + p.clan + ']' : '') + (p.chatMuted ? ' 🚫💬' : '') + (p.dnd ? ' 🌙' : '') + (p.mood ? ' ' + p.mood : ''));
     if (p.status) el('small', '💬 ' + p.status, row);
     if (id === me.id) continue;
     const vol = el('input', '', row);
@@ -1876,7 +1955,23 @@ function shareLabel() {
   $('share').textContent = screen ? '⏹️ وقّف مشاركة الشاشة' : '🖥️ شارك شاشتك';
   $('share').className = screen ? 'off' : 'alt';
 }
+let myScreenBox = null;
+function showMyScreen(media) {
+  hideMyScreen();
+  if (off.screen || !media) return;
+  const box = myScreenBox = el('div', '', $('screens'), 'screen my-screen');
+  const tag = el('div', '', box, 'tag');
+  el('b', 'LIVE', tag);
+  el('span', 'أنت تشارك 📺 — هيك الناس بيشوفوها', tag);
+  const video = el('video', '', box);
+  video.autoplay = video.playsInline = video.muted = true;
+  video.srcObject = media;
+  video.onclick = () => (video.requestFullscreen || video.webkitEnterFullscreen)?.call(video);
+  el('button', '⛶ تكبير', box).onclick = video.onclick;
+}
+function hideMyScreen() { myScreenBox?.remove(); myScreenBox = null; }
 function stopShare() {
+  hideMyScreen();
   if (!screen) return;
   const tracks = screen.getTracks();
   peers.forEach(p => p.pc.getSenders().forEach(s => tracks.includes(s.track) && p.pc.removeTrack(s)));
@@ -1904,14 +1999,17 @@ $('share').onclick = async () => {
     if (!peers.has(id)) peer(id);
     else media.getTracks().forEach(t => peers.get(id).pc.addTrack(t, media));
   });
+  showMyScreen(media); // 👁️ صاحب الشاشة بيشوف شاشته بنفسه
   shareLabel();
 };
 
+function callState() { if (room) api('/api/call-state', { mic: !!stream?.getAudioTracks()[0]?.enabled, deaf }).catch(() => {}); }
 function micLabel() {
   const on = stream?.getAudioTracks()[0]?.enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
   $('mic').className = stream && !on ? 'off' : '';
   if (voiceBlocked()) { $('mic').textContent = '🔇 صوتك مكتوم'; $('mic').className = 'off'; }
+  callState();
 }
 $('mic').onclick = async () => {
   if (voiceBlocked()) return;
@@ -1948,7 +2046,7 @@ function deafLabel() {
   $('deaf').className = deaf ? 'off' : 'alt';
 }
 function applyMuted() { peers.forEach((p, id) => p.audio && (p.audio.muted = deaf || silenced.has(id))); }
-$('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); };
+$('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); callState(); };
 // اختصارات لوحة المفاتيح: M مايك • V سماعة • Ctrl+Shift+S مشاركة الشاشة (وCtrl+M / Ctrl+Shift+M بدائل)
 addEventListener('keydown', e => {
   const key = (e.key || '').toLowerCase();
@@ -1972,6 +2070,7 @@ function applyFlags() {
 // ---------- الأغاني ----------
 function showSong(m) {
   if (!m) song = null;
+  else if (song && song.id === m.id && song.startedAt === m.startedAt && !!song.loop !== !!m.loop) { song.loop = !!m.loop; $('player').replaceChildren(); }
   else if (!song || song.id !== m.id || song.startedAt !== m.startedAt) {
     song = { ...m, at: Date.now() - m.elapsed * 1000 };
     songOff = false;
@@ -1981,24 +2080,28 @@ function showSong(m) {
 }
 function renderPlayer() {
   $('nowPlaying').hidden = !song;
-  if (song) $('songTitle').textContent = '▶️ ' + song.title + ' (طلبها ' + song.by + ')';
+  if (song) $('songTitle').textContent = '▶️ ' + song.title + ' (طلبها ' + (song.byName || song.by) + ')' + (song.loop ? ' 🔁 تتكرر' : '');
   $('songMine').textContent = songOff ? '🔊 شغّلها عندي' : '🔇 وقّفها عندي';
+  $('songLoop').textContent = song?.loop ? '🔁 التكرار شغال — طفيه' : '🔁 كرر الأغنية';
+  $('songLoop').className = song?.loop ? '' : 'alt';
   if (!song || songOff || deaf) return $('player').replaceChildren();
   if ($('player').firstChild) return;
   const frame = el('iframe', '', $('player'));
   frame.allow = 'autoplay; encrypted-media';
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
-  frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(song.id) + '?autoplay=1&playsinline=1&start=' + Math.floor((Date.now() - song.at) / 1000);
+  frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(song.id) + '?autoplay=1&playsinline=1&start=' + Math.floor((Date.now() - song.at) / 1000) + (song.loop ? '&loop=1&playlist=' + encodeURIComponent(song.id) : '');
 }
 $('songForm').onsubmit = async e => {
   e.preventDefault();
   if (await act('/api/music', { q: $('song').value })) $('song').value = '';
 };
+$('songLoop').onclick = async () => { if (song && await act('/api/music-loop', { on: !song.loop })) toast(song.loop ? '🔁 طفينا التكرار' : '🔁 الأغنية صارت تتكرر'); };
 $('songStop').onclick = () => act('/api/music-stop', {});
 $('songMine').onclick = () => { songOff = !songOff; renderPlayer(); };
 
 function cleanupRoom() {
   $('muteNote').textContent = '';
+  hideMyScreen();
   stopShare();
   song = null;
   chatMuted = voiceMuted = false;
@@ -2019,7 +2122,7 @@ function cleanupRoom() {
 // ---------- المكالمات الخاصة والمدة ----------
 function showOnline(list) {
   $('online').replaceChildren();
-  const others = off.calls ? [] : list.filter(p => p.id !== me?.id);
+  const others = off.calls ? [] : list.filter(p => p.id !== me?.id && p.online !== false);
   $('onlineBox').hidden = !others.length;
   for (const p of others) {
     const b = el('button', '', $('online'), 'item');
@@ -2103,6 +2206,9 @@ function applyPrefs() {
   $('scrFps').value = prefs.scrFps || 30;
   $('sfxToggle').checked = prefs.sfx !== false;
   $('fxToggle').checked = prefs.fx !== false;
+  $('fxPow').value = prefs.fxPow ?? 1;
+  $('fxPowValue').textContent = (Number(prefs.fxPow) || 1) + '×';
+  $('imgQ').value = ['high', 'med', 'low'].includes(prefs.imgQ) ? prefs.imgQ : 'high';
   document.querySelectorAll('[data-theme]').forEach(b => { b.className = b.dataset.theme === prefs.theme ? '' : 'alt'; });
   peers.forEach((_, id) => setVolume(id));
 }
@@ -2138,7 +2244,8 @@ $('scrFps').onchange = async e => {
   if (screen) { try { await screen.getVideoTracks()[0]?.applyConstraints(screenConstraints()); toast('📺 انطبقت الفريمات على مشاركتك الحالية'); } catch {} }
 };
 $('boostBtn').onclick = async () => {
-  if (!confirm('تشتري بوست بـ 100,000 قطعة 🪙؟ الشارة بتظهر جنب اسمك وكل بوست بيرفع مستواك.')) return;
+  const cost = curEvent?.boostHalf ? 50000 : 100000;
+  if (!confirm('تشتري بوست بـ ' + cost.toLocaleString('en') + ' قطعة 🪙؟ الشارة بتظهر جنب اسمك وكل بوست بيرفع مستواك.')) return;
   try { const r = await api('/api/boost', {}); toast('🚀 صار عندك بوست مستوى ' + r.boosts + '!'); chime(1180, 0.3); }
   catch (e) { toast(e.message); }
 };
@@ -2146,6 +2253,11 @@ $('fxToggle').onchange = e => {
   setPref('fx', e.target.checked);
   document.querySelectorAll('.fx-badge').forEach(n => applyFx(n, n.querySelector('.fx-name').textContent, FX.find(x => n.classList.contains('fx-' + x))));
 };
+$('fxPow').oninput = e => setPref('fxPow', +e.target.value);
+$('imgQ').onchange = e => { setPref('imgQ', e.target.value); toast('🖼️ جودة الصور صارت: ' + e.target.selectedOptions[0].textContent); };
+$('showOnline').onchange = async e => { try { await api('/api/visibility', { show: e.target.checked }); toast(e.target.checked ? '👁️ حالتك ظاهرة للناس (متصل/غير متصل)' : '🙈 حالتك مخفية — الناس بيشوفوك غير متصل'); } catch (err) { toast(err.message); e.target.checked = wallet.showOnline !== false; } };
+$('profileFx').onchange = async e => { try { await api('/api/profile-fx', { item: e.target.value }); toast('🖼️ تحدّث تأثير بروفايلك'); } catch (err) { toast(err.message); } };
+$('friendsBtn').onclick = async () => { const navFriend = () => document.querySelectorAll('#nav button')[1]?.click(); if (room) { await act('/api/leave', {}); setTimeout(navFriend, 450); } else navFriend(); };
 $('savePw').onclick = async () => {
   const current = $('curPw').value, next = $('newPw').value;
   if (!current || !next) { $('setMsg').textContent = 'اكتب كلمة السر الحالية والجديدة'; return; }
@@ -2178,9 +2290,10 @@ async function loadSupport() {
   if (!me || $('sup').hidden) return;
   const { messages } = await api('/api/support');
   $('supLog').replaceChildren();
-  messages.forEach(m => line($('supLog'), (m.from === 'admin' ? 'الدعم: ' : 'أنت: ') + m.text, m.from === 'user'));
+  messages.forEach(m => line($('supLog'), (m.from === 'admin' ? '🛡️ المشرف: ' : m.from === 'bot' ? '🤖 بوت الدعم: ' : 'أنت: ') + m.text, m.from === 'user'));
 }
 $('supBtn').onclick = () => { $('sup').hidden = !$('sup').hidden; loadSupport(); };
+document.querySelectorAll('[data-supopt]').forEach(b => { b.onclick = async () => { if (await act('/api/support', { text: b.dataset.supopt })) loadSupport(); }; });
 $('supForm').onsubmit = async e => {
   e.preventDefault();
   if (await act('/api/support', { text: $('supMsg').value })) { $('supMsg').value = ''; loadSupport(); }
@@ -2202,6 +2315,8 @@ resume();
 <script src="/bonus.js"></script>
 <script src="/mega-gif.js"></script>
 <script src="/mega-client.js"></script>
+<script src="/empire-client.js"></script>
+<script src="/fortress-client.js"></script>
 <script src="/extras.js"></script>
 <script>
 // حماية من فضوليين الكود: زر يمين واختصارات المفتّش وعرض المصدر مسكّرة

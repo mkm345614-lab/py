@@ -17,11 +17,12 @@ const { UPSTASH_REDIS_REST_URL: RURL, UPSTASH_REDIS_REST_TOKEN: RTOKEN, TURN_URL
 const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Map();
 const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من حساب جديد
 let news = [], words = [];
-const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
+const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz', 'lockdown', 'freezeImages', 'strictAuth'];
 let social = null; // الأصدقاء والرسائل الخاصة والحظر، بملف social.js (اختيارية)
 let bonus = null; // عشر ميزات إضافية: حالة، تفاعلات، تثبيت، بطء، ثيم الغرفة، ألعاب... بملف bonus.js (اختيارية)
 let mega = null; // ٣٠ ميزة ميغا: ألعاب مبارزات، صانع GIF، رسم جماعي، مزاد، سبورة... بملف mega.js (اختيارية)
-const extra = { reports: [] }; // بلاغات المستخدمين
+let empire = null; // 🏰 الإمبراطورية: عشائر ومهام وإنجازات وألعاب وبنك وكبسولات (empire.js، اختيارية)
+const extra = { reports: [], audit: [], empire: { clans: {}, duels: {}, hangman: {}, musicQ: {} } }; // بلاغات + سجل مشرف + بيانات الإمبراطورية
 let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
@@ -50,7 +51,10 @@ async function load() {
   words = db.words || [];
   off = db.off || {};
   secLog = db.secLog || [];
-  extra.reports = db.extra?.reports || [];
+  Object.assign(extra, db.extra || {});
+  extra.reports = extra.reports || [];
+  extra.audit = extra.audit || [];
+  extra.empire = { clans: {}, duels: {}, hangman: {}, musicQ: {}, ...(extra.empire || {}) };
   for (const [map, obj] of [[blockedDevices, db.blockedDevices], [blockedIps, db.blockedIps]])
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
   // غرف النسخة القديمة (بالأكواد) بتنتقل بنفس الاسم
@@ -114,7 +118,27 @@ const NAME_RE = /^[\p{L}\p{N}_ ]{3,20}$/u;
 // للحسابات الجديدة: اسم عربي وكلمة سر قوية
 const ARABIC_RE = /^(?=.*[\u0621-\u064A])[\u0621-\u0652\u0660-\u06690-9_ ]{3,20}$/;
 const STRONG_MSG = 'كلمة السر لازم 10 خانات أو أكثر، فيها حرف ورقم ورمز مثل @ # !';
-const strong = p => p.length >= 10 && p.length <= 50 && /\p{L}/u.test(p) && /\p{N}/u.test(p) && /[^\p{L}\p{N}\s]/u.test(p);
+const COMMON_PW = new Set(['password', '123456', '12345678', '123456789', 'qwerty', 'abc123', 'password1', '111111', '123123', 'admin', 'admin123', 'letmein', 'welcome', 'monkey', 'dragon', 'football', 'iloveyou', 'sunshine', 'master', 'shadow', 'superman', 'trustno1', 'swalif', 'sawalif', 'test1234', 'passw0rd', 'p@ssw0rd', '123qwe', 'qazwsx', 'zxcvbnm', '1q2w3e4r', 'qwe123', '123qweasdzxc', '000000', '112233', '123321', '654321', '7777777', '88888888', '999999', '11111111', '1234567', '1234567890', 'qwerty123', 'admin@123', 'root', 'toor', 'guest', 'user', 'user1234', 'love', 'god', 'sex', 'secret', 'hello', 'summer', 'winter', 'spring', 'morning', 'night', 'computer', 'internet', 'samsung', 'iphone', 'android', 'google', 'facebook', 'instagram', 'youtube', 'tiktok', 'discord', 'pubg', 'freefire', 'minecraft', 'fortnite', 'ahmed123', 'mohamed', 'mohammed', 'ali12345', 'omar1234', 'sara1234', 'khaled12', 'youssef1', 'hassan123', '222222', '333333', '444444', '555555', '666666', '121212', '1234qwer', 'abcd1234', 'aaaaaa', 'jjjjjj', 'kkkkkk']);
+const strong = p => p.length >= 10 && p.length <= 50 && /\p{L}/u.test(p) && /\p{N}/u.test(p) && /[^\p{L}\p{N}\s]/u.test(p) && !COMMON_PW.has(String(p).toLowerCase()) && !COMMON_PW.has(String(p).toLowerCase().replace(/\d+$/, ''));
+function jpegInfo(dataUrl) { // تحقق حقيقي من بنية JPEG: بداية ونهاية وأبعاد — يوقف ملفات متنكرة
+  try {
+    const b = Buffer.from(String(dataUrl).slice(23), 'base64');
+    if (b.length < 12 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return null;
+    if (!(b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9)) return null;
+    let i = 2;
+    while (i < b.length - 1) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const marker = b[i + 1];
+      if (marker === 0xd9) break;
+      if (marker >= 0xc0 && marker <= 0xc3) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5), bytes: b.length };
+      if (i + 3 >= b.length) break;
+      const len = b.readUInt16BE(i + 2);
+      if (len < 2) break;
+      i += 2 + len;
+    }
+    return { w: 0, h: 0, bytes: b.length };
+  } catch { return null; }
+}
 const sha = v => crypto.createHash('sha256').update(String(v)).digest('hex');
 const same = (a, b) => {
   const ba = Buffer.from(sha(a)), bb = Buffer.from(sha(b));
@@ -190,6 +214,7 @@ function totpStep(code) { // TOTP (RFC 6238)
 function adminSession(req) {
   const id = sha(req.headers['x-admin-session'] || ''), v = adminSessions.get(id);
   if (!v) return null;
+  if (process.env.ADMIN_IP_BIND === '1' && v.ip && ipOf(req) !== v.ip) { adminSessions.delete(id); return null; }
   if (Date.now() - v.seen > ADMIN_IDLE || Date.now() - v.at > ADMIN_MAX) { adminSessions.delete(id); return null; }
   v.seen = Date.now();
   return id;
@@ -258,15 +283,18 @@ const muteValue = (k, room, kind) => {
 };
 const isMuted = (k, room, kind) => !!muteValue(k, room, kind);
 const person = k => {
-  const u = users.get(k), room = online.get(k)?.room;
-  if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false, mood: '', status: '', dnd: false };
+  const u = users.get(k), conn = online.get(k), room = conn?.room;
+  if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false, mood: '', status: '', dnd: false, boosts: 0, pfx: '', online: false, micOn: false, micKnown: false, deafOn: false };
   return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, fx: u.fx || '', owner: rooms.get(room)?.owner === k,
     voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat'), voiceOff: !!off.voice && !u.admin,
-    mood: u.status?.e || '', status: u.status?.t || '', dnd: !!u.dnd };
+    mood: u.status?.e || '', status: u.status?.t || '', dnd: !!u.dnd, boosts: u.boosts || 0, pfx: u.pfx || u.fx || '',
+    online: !!conn?.res && u.showOnline !== false, lastSeen: u.lastSeenAt || 0, micOn: !!conn?.micOn, micKnown: !!conn?.micKnown, deafOn: !!conn?.deafOn,
+    hand: !!conn?.hand, title: u.emp?.title || '', pbg: u.emp?.pbg || '', clan: extra.empire?.clans?.[u.emp?.clanId || '']?.tag || '' };
 };
 const music = new Map(); // room -> الأغنية الشغالة
 const musicOf = room => { const m = music.get(room); return m ? { ...m, elapsed: Math.floor((Date.now() - m.startedAt) / 1000) } : null; };
 const sendMusic = room => inRoom(room).forEach(k => push(k, { type: 'music', music: musicOf(room) }));
+const musicApi = { get: room => music.get(room), set: (room, s) => music.set(room, s), del: room => music.delete(room), send: sendMusic, of: musicOf };
 const flags = k => {
   const room = online.get(k)?.room, chat = muteValue(k, room, 'chat'), voice = muteValue(k, room, 'voice');
   return { type: 'flags', chatMuted: !!chat, voiceMuted: !!voice, chatUntil: chat > 1 ? chat : 0, voiceUntil: voice > 1 ? voice : 0 };
@@ -382,17 +410,149 @@ function sanitizeUser(u) {
   for (const f of ['coins', 'xp', 'msgs', 'presence', 'boosts']) u[f] = Number.isFinite(u[f]) && u[f] > 0 ? Math.floor(u[f]) : 0;
   u.owned = [...new Set((Array.isArray(u.owned) ? u.owned : []).filter(id => typeof id === 'string' && Object.hasOwn(SHOP, id)))];
   if (!u.owned.includes(u.fx)) u.fx = '';
+  if (!u.owned.includes(u.pfx)) u.pfx = '';
+  u.showOnline = u.showOnline !== false;
+  if (!Number.isFinite(u.lastSeenAt) || u.lastSeenAt < 0) u.lastSeenAt = 0;
   for (const f of ['friends', 'requests', 'blocked']) u[f] = Array.isArray(u[f]) ? u[f].filter(x => typeof x === 'string') : [];
   u.clog = (Array.isArray(u.clog) ? u.clog : []).filter(c => c && Number.isFinite(c.n)).slice(0, 15);
   if (!u.dms || typeof u.dms !== 'object' || Array.isArray(u.dms)) u.dms = {};
   if (!u.unread || typeof u.unread !== 'object' || Array.isArray(u.unread)) u.unread = {};
   if (!u.privacy || typeof u.privacy !== 'object' || Array.isArray(u.privacy)) u.privacy = {};
   if (u.status && (typeof u.status !== 'object' || Array.isArray(u.status))) delete u.status;
+  u.secLog = (Array.isArray(u.secLog) ? u.secLog : []).filter(c => c && Number.isFinite(c.at)).slice(-30);
+  if (!u.emp || typeof u.emp !== 'object' || Array.isArray(u.emp)) u.emp = {};
+  u.emp.stats ||= {}; u.emp.claims ||= {}; u.emp.achClaimed ||= {}; u.emp.notices = Array.isArray(u.emp.notices) ? u.emp.notices.slice(-30) : [];
+  for (const f of ['bank', 'shards', 'coinsGifted']) u.emp[f] = Number.isFinite(u.emp[f]) && u.emp[f] > 0 ? Math.floor(u.emp[f]) : 0;
+  u.emp.titles = Array.isArray(u.emp.titles) ? u.emp.titles.filter(x => typeof x === 'string') : [];
+  u.emp.bgs = Array.isArray(u.emp.bgs) ? u.emp.bgs.filter(x => typeof x === 'string') : [];
 }
-const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP, boosts: u.boosts || 0, presence: u.presence || 0 });
+const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', pfx: u.pfx || '', shop: SHOP, boosts: u.boosts || 0, presence: u.presence || 0, showOnline: u.showOnline !== false, bank: u.emp?.bank || 0, shards: u.emp?.shards || 0 });
 // التأثيرات الحصرية: حضور تراكمي من أسبوع لثلاث سنين، وتأثيرات الإدارة للمشرفين بس
 const STAFF_FX = ['staffcrown', 'staffshield', 'staffsword', 'staffeye', 'staffseal'];
 const PRESENCE = [['pres7', 7], ['pres30', 30], ['pres90', 90], ['pres180', 180], ['pres270', 270], ['pres365', 365], ['pres548', 548], ['pres730', 730], ['pres913', 913], ['pres1095', 1095]];
+// 🎉 أحداث المشرف: حدث واحد شغال، يبدّله أو يوقفه الأدمن من اللوحة أو بأمر /event بالشات
+const EVENT_DEFS = [
+  { id: 'coinrain', name: '🌧️ مطر العملات', desc: 'العملات ×10 لمدة الحدث', mins: 60, coinsMult: 10 },
+  { id: 'goldenhour', name: '⭐ الساعة الذهبية', desc: 'عملات ×5 وخبرة كل دقيقة', mins: 60, coinsMult: 5, xpMin: 2 },
+  { id: 'xpfountain', name: '🎓 نبع الخبرة', desc: 'خبرة سلبية كل دقيقة للي متصل', mins: 60, xpMin: 5 },
+  { id: 'presenceparty', name: '⏳ سباق الحضور', desc: 'وقت الحضور يمشي ×5 (للأسبوع والسنين أسرع)', mins: 60, presenceMult: 5 },
+  { id: 'giftrain', name: '🎁 مطر الهدايا', desc: 'هدية عملات إضافية كل دقيقة', mins: 30, giftMin: 25 },
+  { id: 'luckyhour', name: '🍀 الساعة المحظوظة', desc: 'فرصة جائزة كبيرة كل دقيقة', mins: 60, lucky: true },
+  { id: 'shop60', name: '🛒 مزاد المتجر الكبير', desc: 'خصم 60% على تأثيرات المتجر', mins: 60, discount: 0.4 },
+  { id: 'fastchat', name: '💨 شات سريع', desc: 'إلغاء الوضع البطيء بكل الغرف', mins: 60, slowOff: true },
+  { id: 'musicparty', name: '🎶 حفل الأغاني', desc: 'الأغاني تتكرر تلقائياً وبدون حد طلبات', mins: 60, musicLoop: true, noMusicLimit: true },
+  { id: 'boostday', name: '🚀 يوم البوست', desc: 'سعر البوست نص الثمن (50 ألف)', mins: 120, boostHalf: true },
+];
+let activeEvent = null; // {id, endsAt, by}
+const eventDef = id => EVENT_DEFS.find(e => e.id === id);
+const pubEvent = () => {
+  if (!activeEvent) return null;
+  const d = eventDef(activeEvent.id);
+  return d ? { ...d, endsAt: activeEvent.endsAt, by: activeEvent.by } : null;
+};
+const evFlag = (f, fb) => { const e = pubEvent(); return e && e.endsAt > Date.now() ? (e[f] ?? fb) : fb; };
+function broadcastEvent(text) {
+  const msg = { type: 'event', event: pubEvent(), defs: EVENT_DEFS };
+  online.forEach((_, k) => push(k, msg));
+  if (text) online.forEach((_, k) => push(k, { type: 'alert', text }));
+}
+function startEvent(id, mins, by) {
+  const d = eventDef(id);
+  if (!d) return 'الحدث مش موجود';
+  const m = Math.max(1, Math.min(1440, Math.trunc(+mins) || d.mins));
+  activeEvent = { id, endsAt: Date.now() + m * 60000, by: by || '' };
+  broadcastEvent('🎉 بدأ حدث «' + d.name + '» لمدة ' + m + ' دقيقة: ' + d.desc);
+  return '';
+}
+function stopEvent() {
+  if (!activeEvent) return;
+  activeEvent = null;
+  broadcastEvent('🏁 خلص الحدث، رجعت الأمور لطبيعتها');
+}
+// 🤖 بوت سوالف AI + بوت الدعم + أوامر / بالشات
+const supportBot = new Map(); // key -> {step, cat}
+function botSay(room, text) {
+  const msg = { type: 'chat', id: 'bot', name: '🤖 سوالف AI', av: 0, fx: '', text: String(text).slice(0, 1500), at: Date.now(), bot: true };
+  history.set(room, [...(history.get(room) || []), msg].slice(-50));
+  inRoom(room).forEach(k => push(k, msg));
+}
+function aiAnswer(raw) {
+  const q = String(raw || '').trim().slice(0, 200), t = q.toLowerCase();
+  if (!q) return 'اسألني أي شي وأنا أجاوبك 🤖';
+  if (/^(سلام|هلا|مرحبا|هاي|صباح|مساء)/.test(t)) return 'هلا فيك! 👋 أنا بوت سوالف الذكي. اسألني عن التطبيق (العملات، التأثيرات، الأغاني، الشاشة، الأصدقاء) أو أي سؤال عام.';
+  if (/شكرا|مشكور/.test(t)) return 'العفو! 😊 لو احتجت شي أنا موجود — جرّب /ai واسألني أي شي.';
+  // حساب سريع: 12 × 8، 100/4، جمع ٥ و ٣...
+  const ar = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const expr = (ar(q).match(/[0-9][0-9\s\.\+\-\*\/\(\)×÷%]*/)?.[0] || '').trim();
+  if (expr && /[+\-×÷*/]/.test(expr) && expr.replace(/[0-9\s\.\+\-\*\/\(\)×÷%]/g, '').length === 0) {
+    try { const v = Function('return (' + expr.replace(/×/g, '*').replace(/÷/g, '/') + ')')(); if (Number.isFinite(v)) return 'الناتج = ' + (Math.round(v * 100) / 100); } catch {}
+  }
+  if (/كم الساعة|الوقت|الساعة كم/.test(t)) return 'الوقت عندي هلا: ' + new Date().toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+  if (/اليوم|التاريخ|ايش اليوم|ما هو اليوم/.test(t)) return 'اليوم: ' + new Date().toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (/نكتة|اضحك|مزحة/.test(t)) return ['ليش الكمبيوتر بارد؟ لأنه عنده ويندوز 😄', 'مرة واحد راح للدكتور قاله: يا دكتور كل ما أشرب قهوة بتوجعني عيني. قاله الدكتور: طلّع الملعقة من الكاسة 😂', 'ليش الطالب وقع من الطيارة؟ ما كان مربوط بحزام الأمان... لا بسيطة، الطيارة واقفة 😜'][Math.floor(Math.random() * 3)];
+  if (/عملات|قطع|فلوس|اكسب|اربح/.test(t)) return '🪙 العملات: كل دقيقة وانت متصل تاخذ قطعة (وأكثر أيام الأحداث)، الحضور بالغرف والشات يرفع خبرتك، والتأثيرات الحصرية تنفتح مع طول الحضور. البوست الكبير بـ 100 ألف قطعة من الإعدادات 🚀';
+  if (/تأثير|ايفيكت|متجر|اشتري/.test(t)) return '✨ المتجر بالإعدادات: اشتري التأثيرات بالعملات وفعّلها على اسمك. تأثيرات الحضور (أسبوع لثلاث سنين) حصرية ما تنباع، وتأثيرات الإدارة للمشرفين بس. البروفايل العام له تأثير مستقل تختاره من الإعدادات 🖼️';
+  if (/بوست|boost/.test(t)) return '🚀 البوست شارة مستوى جنب اسمك: سعره 100 ألف قطعة (وممكن يصير 50 ألف بأحداث البوست)، وكل بوست يرفع مستواك ويعطيك خبرة.';
+  if (/حضور|اسبوع|سنة|سنين/.test(t)) return '⏳ الحضور التراكمي محسوب بالدقائق وانت متصل: أسبوع، شهر، 90 يوم... لحد 3 سنين (1095 يوم)، وكل مستوى يفتح تأثير حصري. تقدر تشوف تقدّمك من الإعدادات والبروفايل.';
+  if (/شاشة|شير|مشاركة/.test(t) && /جودة|واضح|720|1080/.test(t)) return '📺 جودة الشاشة من الإعدادات: 720 أو 1080، وفريمات 30 أو 60. وإنت عم تشارك بتشوف شاشتك بنفسك كمان، وغيرك بيشوفها بحجمه الكبير.';
+  if (/مايك|صوت مسكر|سماعة|مسكر/.test(t)) return '🎙️ زر المايك (M) يشغّل/يطفّي صوتك، وزر السماعة (V) يسكّر/يفتح الصوت عندك. جنب اسمك بالغرفة بيظهر 🔇 إذا المايك مطفّي و🔈 إذا الصوت مسكّر عندك.';
+  if (/اغنية|أغنية|يوتيوب|music|تكرار/.test(t)) return '🎶 شغّل أي أغنية من يوتيوب بالغرفة، وفعّل زر التكرار 🔁 عشان تعيد نفسها. بأحداث مثل «حفل الأغاني» التكرار يشتغل تلقائياً وبدون حد.';
+  if (/صديق|اصدقاء|أصدقاء|اكلم|أكلم/.test(t)) return '👥 الأصدقاء من زر الناس باللوحي (فوق) أو من البروفايل: ابحث بالاسم، ابعت طلب، وبعدها تقدر تفتح شات خاص ومكالمات. الحالة (متصل/غير متصل) تقدر تخفيها من الإعدادات.';
+  if (/بروفايل|حسابك|حسابك العام/.test(t)) return '👤 البروفايل العام: أي واحد مسجل يقدر يفتحه من اسمك، وفيه تأثيراتك وبوستك وأيام حضورك وحالتك. تأثير البروفايل يختلف عن تأثير الاسم وتختاره من الإعدادات.';
+  if (/دعم|بلاغ|مشكلة|شكوى/.test(t)) return '🛠️ الدعم الفني: افتح الإعدادات ← الدعم الفني 🎧، اختر نوع البلاغ (مستخدم/تقنية/حساب/اقتراح) واكتب التفاصيل، وبعدها انتظر رد المشرف. وتقدر تسألني أنا فوراً بالخيار الخامس.';
+  if (/حدث|احداث|مضاعف/.test(t)) return '🎉 أحداث المشرف: مثل مطر العملات ×10، الساعة الذهبية للخبرة، خصم المتجر 60%، شات سريع بدون بطء، وحفل أغاني. شريط الحدث يظهر لك فوق الشات، والمشرف يبداها بزر أو بأمر /event.';
+  if (/امر|اوامر|\/help|كيف اكتب/.test(t)) return '⌨️ أوامر الشات: اكتب «/» وبتطلع لك القائمة. الكل يقدر يستخدم /ai و /help، والمشرف عنده أوامر إضافية للأحداث والإعلانات والإشراف.';
+  if (/اختصار|كيبورد|لوحة/.test(t)) return '⌨️ الاختصارات: M للمايك، V للسماعة، C للشات، Ctrl+M أو Ctrl+Shift+M للمايك، وCtrl+Shift+S لمشاركة الشاشة.';
+  if (/كلمة سر|باسوورد|نسيت/.test(t)) return '🔐 كلمة السر ما بقدر أسترجعها لك ولا أغيّرها من هون. تأكد من الاسم وكلمة السر، ولو نسيتها كلياً تواصل مع المشرف من الدعم (من حساب تاني مؤقتاً لو تقدر).';
+  if (/عاصمة (\S+)/.test(t)) { const ctry = t.match(/عاصمة\s+(\S+)/)[1].replace(/؟$/, ''); const cap = { الاردن: 'عمّان', الأردن: 'عمّان', فلسطين: 'القدس', مصر: 'القاهرة', السعودية: 'الرياض', العراق: 'بغداد', سوريا: 'دمشق', لبنان: 'بيروت', الامارات: 'أبوظبي', قطر: 'الدوحة', الكويت: 'مدينة الكويت', اليمن: 'صنعاء', السودان: 'الخرطوم', ليبيا: 'طرابلس', المغرب: 'الرباط', الجزائر: 'الجزائر', تونس: 'تونس', عمان: 'مسقط', البحرين: 'المنامة', تركيا: 'أنقرة', امريكا: 'واشنطن', بريطانيا: 'لندن', فرنسا: 'باريس', المانيا: 'برلين', اليابان: 'طوكيو', الصين: 'بكين', الهند: 'نيودلهي' }[ctry]; if (cap) return 'عاصمة ' + ctry + ' هي ' + cap + ' 🏛️'; }
+  if (/جاذبية/.test(t)) return '🌍 الجاذبية هي قوة الشد بين الأجسام بسبب كتلتها؛ على الأرض هي اللي تخليك ثابت وتنزل الأشياء لتحت.';
+  if (/شمس|نجم/.test(t)) return '☀️ الشمس نجم في مركز نظامنا الشمسي، وكتلتها 99.86% من النظام كله، وهي مصدر الضوء والحرارة للأرض.';
+  if (/ماء|مي/.test(t)) return '💧 الماء مركب من هيدروجين وأكسجين (H₂O)، ويغطي حوالي 71% من سطح الأرض، وهو أساس الحياة.';
+  if (/ضجر|زهق|ملل/.test(t)) return 'جرّب: افتح غرفة جديدة باسم فكرة حلوة، شغّل أغنية، وادعُ أصدقاءك. أو اسألني نكتة 😄';
+  const names = { محمد: 'نبي الإسلام ﷺ، ومعناه المُحمَّد الممدوح', احمد: 'معناه الأكثر حمداً وثنائاً على الله', عمر: 'معناه الحياة والعمارة والعُمر الطويل', علي: 'معناه الرفعة والعلوّ', يوسف: 'معناه الحُزن الذي يُنسى... وهو اسم نبي كريم', مريم: 'معناه الخادمة المخلصة، وهو اسم سيدتنا مريم عليها السلام', فاطمة: 'معناها التي تفطم نفسها عن الدنيا', خالد: 'معناه الخالد الأبدي', حسن: 'معناه الجمال والحُسن', سارة: 'معناه الأميرة والسيدة' };
+  const nm = Object.keys(names).find(n => t.includes('معنى') && t.includes(n));
+  if (nm) return 'الاسم «' + nm + '»: ' + names[nm] + '.';
+  const tr = { hello: 'مرحبا', hi: 'أهلاً', 'thank you': 'شكراً', thanks: 'شكراً', love: 'حب', school: 'مدرسة', cat: 'قطة', dog: 'كلب', water: 'ماء', book: 'كتاب', friend: 'صديق' };
+  const en = t.replace(/what is|what does|mean|translate|ترجمة|معنى/g, '').trim();
+  if (tr[en]) return '«' + en + '» بالإنجليزي معناها بالعربي: ' + tr[en] + '.';
+  return 'سؤال حلو! 🤖 أنا بوت سوالف المحلي: أجاوب فوراً عن التطبيق (العملات، التأثيرات، الأحداث، الأغاني، الشاشة، الأصدقاء، البروفايل، الدعم) وعن حسابات بسيطة ومعلومات عامة. لأفضل جواب جرّب تعيد صياغة السؤال بكلمات أوضح، أو اسألني: «كيف أكسب عملات؟» / «احسب ٢٥ × ٤» / «عاصمة مصر».';
+}
+function runSlash(key, text, res) {
+  const u = users.get(key), room = online.get(key)?.room;
+  if (!u || !room) return false;
+  const parts = text.slice(1).trim().split(/\s+/).filter(Boolean), cmd = (parts[0] || '').toLowerCase(), rest = parts.slice(1);
+  const pub = ['ai', 'help', 'online'];
+  const adminOnly = ['event', 'events', 'event-stop', 'announce', 'kick', 'mutechat', 'unmutechat', 'mutemic', 'unmutemic', 'ban', 'unban', 'coins', 'givefx', 'stopmusic', 'loop'];
+  if (!pub.includes(cmd) && !adminOnly.includes(cmd)) { fail(res, 'أمر غير معروف، اكتب /help', 404); return true; }
+  if (adminOnly.includes(cmd) && !u.admin) { fail(res, 'هالأمر للمشرفين بس 🛡️', 403); return true; }
+  const byName = name => { const n = String(name || '').trim().replace(/^@/, ''); return [...users].find(([, x]) => x.name === n)?.[0] || null; };
+  const done = txt => { botSay(room, txt); send(res, 200, {}); return true; };
+  if (cmd === 'ai') return done(rest.length ? aiAnswer(rest.join(' ')) : 'اكتب سؤالك بعد الأمر، مثال: /ai كيف أكسب عملات؟');
+  if (cmd === 'help') return done('⌨️ أوامر سوالف:\n• /ai <سؤالك> — اسأل الذكاء الاصطناعي 🤖\n• /online — مين متصل هلا\n• /help — هالقائمة' + (u.admin ? '\n🛡️ للمشرفين: /event <id> [دقائق] • /events • /event-stop • /announce <نص> • /kick @الاسم • /mutechat @الاسم [دقائق] • /mutemic @الاسم [دقائق] • /unmutechat|unmutemic @الاسم • /ban @الاسم | دقائق | سبب • /unban @الاسم • /coins @الاسم <المبلغ> • /givefx <effectId> @الاسم • /stopmusic • /loop on|off' : ''));
+  if (cmd === 'online') { const n = [...online.values()].filter(x => x.res && !x.res.writableEnded).length; return done('👥 المتصلين هلا: ' + n + ' (بغرفهم وباللوبي)'); }
+  if (cmd === 'events') return done('🎉 الأحداث المتاحة:\n' + EVENT_DEFS.map(e => '/event ' + e.id + ' — ' + e.name + ': ' + e.desc).join('\n') + (activeEvent ? '\n▶️ الشغال هلا: ' + (eventDef(activeEvent.id)?.name || activeEvent.id) + ' لحد ' + new Date(activeEvent.endsAt).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) : '\nما في حدث شغال هلا'));
+  if (cmd === 'event') { const id = (rest[0] || '').toLowerCase(), mins = +rest[1] || 0; const err = startEvent(id, mins, u.name); return err ? done('❌ ' + err + '. اكتب /events لتشوف الأحداث') : done('🎉 بدأنا حدث «' + eventDef(id).name + '»! ' + eventDef(id).desc); }
+  if (cmd === 'event-stop') { stopEvent(); return done('🏁 وقّفنا الحدث الحالي'); }
+  if (cmd === 'announce') { const tx = rest.join(' '); if (!tx) { fail(res, 'اكتب نص الإعلان بعد الأمر', 400); return true; } online.forEach((_, k) => push(k, { type: 'alert', text: '📣 ' + tx })); return done('📣 تم إرسال الإعلان لكل المتصلين'); }
+  if (cmd === 'stopmusic') { music.delete(room); sendMusic(room); return done('⏹️ وقّفنا الأغنية'); }
+  if (cmd === 'loop') { const s = music.get(room); if (!s) return done('ما في أغنية شغالة'); s.loop = rest[0] !== 'off'; inRoom(room).forEach(k => push(k, { type: 'music', music: s })); return done('🔁 التكرار صار: ' + (s.loop ? 'شغال' : 'مطفّي')); }
+  // أوامر تستهدف مستخدم بالاسم
+  let mins = 5, targetName = rest.join(' ');
+  const lastNum = rest.length > 1 && /^\d+$/.test(rest[rest.length - 1]);
+  if (cmd === 'coins') { const amt = Math.trunc(+rest[rest.length - 1]); targetName = rest.slice(0, -1).join(' '); const tk = byName(targetName); if (!tk || !Number.isFinite(amt) || !amt) { fail(res, 'الصيغة: /coins @الاسم <المبلغ>', 400); return true; } const tu = users.get(tk); tu.coins = Math.max(0, (tu.coins || 0) + amt); persist(); push(tk, wallet(tu)); return done('🪙 عطينا ' + tu.name + ' ' + amt + ' قطعة (رصيده هلا ' + tu.coins + ')'); }
+  if (cmd === 'givefx') { const fx = (rest[0] || '').toLowerCase(); const tk = byName(rest.slice(1).join(' ')); if (!tk || !Object.hasOwn(SHOP, fx)) { fail(res, 'الصيغة: /givefx <effectId> @الاسم', 400); return true; } grantFx(tk, fx, '🎁 المشرف عطاك تأثير «' + SHOP[fx].name + '» من أمر /givefx'); return done('🎁 عطينا ' + users.get(tk).name + ' تأثير ' + SHOP[fx].name); }
+  if (['ban'].includes(cmd)) { const seg = text.slice(1).split('|').map(s => s.trim()); const namePart = (seg[0] || '').replace(/^\S+\s*/, ''); const tk = byName(namePart); if (!tk) { fail(res, 'الصيغة: /ban @الاسم | الدقائق (0=دائم) | السبب', 400); return true; } if (tk === key) { fail(res, 'ما تقدر تبند حالك', 400); return true; } ban(tk, (seg[2] || 'أمر مشرف').slice(0, 100), 'بندك المشرف: ' + (seg[2] || ''), Math.max(0, Math.trunc(+seg[1]) || 0)); return done('🚫 تم بند ' + namePart + ' (' + (seg[1] || '0') + ' دقيقة)'); }
+  if (lastNum && ['mutechat', 'mutemic'].includes(cmd)) { mins = Math.trunc(+rest[rest.length - 1]); targetName = rest.slice(0, -1).join(' '); }
+  const tk = byName(targetName);
+  if (!tk) { fail(res, 'ما لقيت مستخدم بهالاسم. الصيغة: /' + cmd + ' @الاسم', 404); return true; }
+  if (tk === key && cmd !== 'coins') return done('ما بنقدر نطبّق هالأمر على حالك 😅');
+  const tu = users.get(tk);
+  if (cmd === 'kick') { const r = rooms.get(room); if (r) r.kicked = { ...r.kicked, [tk]: Date.now() }; leaveRoom(tk); push(tk, { type: 'lobby', note: u.name + ' طردك من الغرفة' }); persist(); return done('🦶 انطرد ' + tu.name + ' من الغرفة'); }
+  if (cmd === 'mutechat' || cmd === 'mutemic') { tu[cmd === 'mutechat' ? 'muteChat' : 'muteVoice'] = untilOf(Math.max(1, mins)); persist(); refresh(tk); return done('🤐 سكتنا ' + tu.name + ' لـ ' + mins + ' دقيقة'); }
+  if (cmd === 'unmutechat' || cmd === 'unmutemic') { tu[cmd === 'unmutechat' ? 'muteChat' : 'muteVoice'] = false; persist(); refresh(tk); return done('🔊 رجّعنا صوت ' + tu.name); }
+  if (cmd === 'unban') { delete tu.ban; persist(); return done('✅ فكينا البند عن ' + tu.name); }
+  return false;
+}
 function grantFx(k, id, note) {
   const u = users.get(k);
   if (!u || !Object.hasOwn(SHOP, id)) return false;
@@ -412,12 +572,16 @@ function deleteAccount(k) {
 }
 // كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
 setInterval(() => {
+  if (activeEvent && activeEvent.endsAt <= Date.now()) stopEvent();
+  const ev = pubEvent();
   let any = false;
   online.forEach((c, k) => {
     const u = users.get(k);
     if (!c.res || !u || u.ban) return;
-    u.coins = (u.coins || 0) + 1;
-    u.presence = (u.presence || 0) + 60; // وقت الحضور التراكمي (بالثواني) — باب التأثيرات الحصرية
+    u.coins = (u.coins || 0) + (ev?.coinsMult || 1) + (ev?.giftMin || 0);
+    if (ev?.xpMin) u.xp = (u.xp || 0) + ev.xpMin;
+    u.presence = (u.presence || 0) + 60 * (ev?.presenceMult || 1); // وقت الحضور التراكمي (بالثواني) — باب التأثيرات الحصرية
+    if (ev?.lucky && Math.random() < 0.18) { u.coins = (u.coins || 0) + 50; setTimeout(() => push(k, { type: 'note', text: '🍀 حظك الحلو! ربحت 50 قطعة من الساعة المحظوظة' }), 0); }
     any = true;
     for (const [fid, days] of PRESENCE) {
       if (u.presence >= days * 86400 && !(u.owned || []).includes(fid)) {
@@ -519,6 +683,8 @@ function leaveRoom(key) {
 function disconnect(key, msg) {
   const c = online.get(key);
   if (!c) return;
+  const du = users.get(key);
+  if (du) { du.lastSeenAt = Date.now(); du.micOn = false; }
   if (msg) push(key, msg);
   leaveRoom(key);
   clearTimeout(c.timer);
@@ -530,14 +696,17 @@ function disconnect(key, msg) {
 }
 const revoke = key => tokens.forEach((v, t) => tokenKey(v) === key && tokens.delete(t));
 
-function login(res, key, welcome) {
+function login(res, key, welcome, meta = {}) {
   const userTokens = [...tokens].filter(([, v]) => tokenKey(v) === key).sort((a, b) => (a[1]?.at || 0) - (b[1]?.at || 0));
   while (userTokens.length >= 8) tokens.delete(userTokens.shift()[0]);
   const token = crypto.randomBytes(24).toString('base64url');
-  tokens.set(sha(token), { key, at: Date.now() });
+  const ua = String(meta.ua || '').slice(0, 140);
+  tokens.set(sha(token), { key, at: Date.now(), ip: String(meta.ip || '').slice(0, 60), ua });
+  const lu = users.get(key);
+  if (lu) { lu.secLog = [...(lu.secLog || []), { at: Date.now(), type: 'دخول ناجح', ip: String(meta.ip || '').slice(0, 60), ua }].slice(-30); }
   persist();
-  const { name, ban, av } = users.get(key);
-  send(res, 200, { token, id: key, name, av: av || 0, ban: ban || null, welcome });
+  const { name, ban, av, admin } = users.get(key);
+  send(res, 200, { token, id: key, name, av: av || 0, ban: ban || null, welcome, admin: !!admin });
 }
 
 // ---------- المسارات ----------
@@ -596,6 +765,10 @@ async function handle(req, res) {
     return res.end(bonus.script);
   }
 
+  if (route === 'GET /empire-client.js') { // واجهة الإمبراطورية (ملف مستقل)
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'empire-client.js')));
+  }
   if (route === 'GET /mega-gif.js' || route === 'GET /mega-client.js') { // واجهة الميغا وصانع الـ GIF (ملفات مستقلة)
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(fs.readFileSync(path.join(__dirname, route === 'GET /mega-gif.js' ? 'mega-gif.js' : 'mega-client.js')));
@@ -633,7 +806,7 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
     push(key, { type: 'rooms', list: roomList() });
     push(key, { type: 'news', list: news });
-    push(key, { type: 'features', off });
+    push(key, { type: 'features', off, event: pubEvent(), defs: EVENT_DEFS });
     push(key, wallet(users.get(key)));
     if (c.room) enterRoom(key, c.room); else push(key, { type: 'lobby' });
     social?.connect(key);
@@ -675,7 +848,8 @@ async function handle(req, res) {
         permanent: !!RURL, hasQuiz: !!quiz, backup: backup?.status || null, off, news, secLog, totp: !!TOTP_SECRET, weak: ADMIN_PASSWORD.length < 12, sessions: adminSessions.size, words: words.map(w => ({ id: w, name: w })),
         rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k), recent: (history.get(name) || []).slice(-15).map(m => ({ name: m.name, text: m.image ? '[صورة]' : m.text, at: m.at })) })),
         users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null, dmPeers: Object.keys(u.dms || {}).length, dmMsgs: Object.values(u.dms || {}).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0) })),
-        reports: extra.reports,
+        reports: extra.reports, audit: extra.audit || [], risk: [...hits].filter(([k]) => !k.startsWith('admin')).map(([k, v]) => ({ k, n: v.length })).sort((a, b) => b.n - a.n).slice(0, 15),
+        event: pubEvent(), events: EVENT_DEFS, shop: SHOP,
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
@@ -705,7 +879,7 @@ async function handle(req, res) {
     const user = users.get(body.id || body.a);
     if (route === 'POST /api/admin/logout') { adminSessions.delete(sid); return send(res, 200, {}); }
     if (route === 'POST /api/admin/logout-all') { adminSessions.clear(); logSec('🚪 طلّع كل جلسات المشرف', ip); return send(res, 200, {}); }
-    if (route !== 'POST /api/admin/reply') logSec('🛡️ ' + url.pathname.slice(11), ip, user?.name || body.name || body.word || '');
+    if (route !== 'POST /api/admin/reply') { logSec('🛡️ ' + url.pathname.slice(11), ip, user?.name || body.name || body.word || ''); extra.audit = [{ at: Date.now(), action: url.pathname.slice(11), ip, info: String(user?.name || body.name || body.word || '').slice(0, 80) }, ...(extra.audit || [])].slice(0, 200); }
     if (route === 'POST /api/admin/announce') {
       const text = clean(body.text, 300);
       if (!text) return fail(res, 'اكتب الرسالة');
@@ -729,6 +903,11 @@ async function handle(req, res) {
       if (!Number.isFinite(n) || !n || Math.abs(n) > 1e6) return fail(res, 'رقم غير صالح');
       user.coins = Math.max(0, (user.coins || 0) + n);
       push(body.id, wallet(user));
+    } else if (route === 'POST /api/admin/event') {
+      const err = startEvent(clean(body.id, 30), Math.trunc(+body.mins) || 0, 'المشرف');
+      if (err) return fail(res, err);
+    } else if (route === 'POST /api/admin/event-stop') {
+      stopEvent();
     } else if (route === 'POST /api/admin/grant-fx' && user) {
       const fx = clean(body.fx, 30);
       if (!Object.hasOwn(SHOP, fx)) return fail(res, 'التأثير مش موجود');
@@ -822,6 +1001,8 @@ async function handle(req, res) {
     if (password.length < 6 || password.length > 50) return fail(res, 'كلمة السر من 6 إلى 50 خانة');
     if (url.pathname === '/api/register') {
       if (off.register) return fail(res, '🔒 عمل الحسابات مسكّر مؤقتاً', 403);
+      if (off.lockdown) return fail(res, '🔒 التسجيل مسكّر بوضع الإغلاق الأمني، جرّب بعدين', 403);
+      if (off.strictAuth && password.length < 14) return fail(res, '🛡️ وضع الأمان الصارم: كلمة السر لازم تكون 14 خانة أو أكثر', 403);
       if (!ARABIC_RE.test(name)) return fail(res, 'الاسم لازم يكون بالعربي');
       if (!strong(password)) return fail(res, STRONG_MSG);
       if (blockedDevices.has(device) || blockedIps.has(ip)) return fail(res, '🚫 ممنوع تعمل حساب جديد لأنك مبند', 403);
@@ -837,7 +1018,7 @@ async function handle(req, res) {
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       hit('reg' + ip, 3600000);
       users.set(key, user);
-      return login(res, key, news.filter(n => n.kind === 'update').slice(0, 5));
+      return login(res, key, news.filter(n => n.kind === 'update').slice(0, 5), { ip, ua: req.headers['user-agent'] });
     } else {
       const user = users.get(key);
       // تخمين كلمة السر: 5 غلطات من نفس العنوان، أو 30 على نفس الحساب (صاحبه من عنوانه المعتاد ما بيتأثر)
@@ -845,6 +1026,7 @@ async function handle(req, res) {
       const ok = await checkPassword(user || { salt: '00', hash: '00' }, password); // نفس الوقت حتى لو الاسم مش موجود
       if (!user || !ok) {
         hit('lf' + ip + key, 300000);
+        if (user) { user.secLog = [...(user.secLog || []), { at: Date.now(), type: 'محاولة دخول فاشلة', ip: ip.slice(0, 60), ua: String(req.headers['user-agent'] || '').slice(0, 140) }].slice(-30); persist(); }
         if (hit('lk' + key, 3600000) === 10) logSec('⚠️ تخمين كلمة سر حساب', ip, user?.name || name);
         return fail(res, 'الاسم أو كلمة السر غلط', 401);
       }
@@ -855,7 +1037,7 @@ async function handle(req, res) {
       Object.assign(user, { device: device || user.device, ip });
       if (user.ban) block(key);
     }
-    return login(res, key);
+    return login(res, key, undefined, { ip, ua: req.headers['user-agent'] });
   }
 
   // ----- من هنا لازم تسجيل دخول -----
@@ -864,7 +1046,12 @@ async function handle(req, res) {
   if (!key || !users.has(key)) return fail(res, 'سجّل دخول من جديد', 401);
   const user = users.get(key);
 
-  if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
+  if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null, admin: !!user.admin });
+  const mySessions = () => [...tokens].filter(([, v]) => tokenKey(v) === key).map(([t, v]) => ({ id: sha(t), at: v.at || 0, ip: v.ip || '', ua: v.ua || '', current: t === sha(token) })).sort((a, b) => a.at - b.at);
+  if (route === 'GET /api/security/me') {
+    const failed1h = (user.secLog || []).filter(s => s.type === 'محاولة دخول فاشلة' && Date.now() - s.at < 3600000).length;
+    return send(res, 200, { sessions: mySessions(), log: (user.secLog || []).slice().reverse(), risk: failed1h >= 5 ? 'عالي' : failed1h >= 2 ? 'متوسط' : 'منخفض' });
+  }
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
   if (user.ban && (route === 'GET /api/extras' || route === 'GET /api/poll' || route === 'GET /api/bonus/me' || route === 'GET /api/mega/me' || route === 'GET /api/mega/top' || route === 'GET /api/mega/search')) return fail(res, 'حسابك مبند', 403);
   if (req.method === 'GET' && bonus && await bonus.get(route, key, user, res)) return;
@@ -873,13 +1060,53 @@ async function handle(req, res) {
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
   const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' || route === 'POST /api/mega/share-image' ? 450000 : 64000);
 
-  if (route === 'POST /api/support') { // متاح للمبند كمان عشان يعترض
-    if (limited('support' + key, 10)) return fail(res, 'رسائل كثيرة، استنى دقيقة', 429);
+  if (route === 'POST /api/support') { // متاح للمبند كمان عشان يعترض — 🤖 بوت دعم بخيارات
+    if (limited('support' + key, 12)) return fail(res, 'رسائل كثيرة، استنى دقيقة', 429);
     const text = clean(body.text, 500);
     if (!text) return fail(res, 'اكتب رسالتك');
-    tickets.set(key, [...(tickets.get(key) || []), { from: 'user', text }].slice(-100));
+    const MENU = 'أهلاً فيك! 👋 أنا بوت الدعم. اختر رقم أو اكتب الكلمة:\n1️⃣ بلاغ عن مستخدم\n2️⃣ مشكلة تقنية\n3️⃣ حساب وعملات\n4️⃣ اقتراح أو تحسين\n5️⃣ اسأل الذكاء الاصطناعي (أي سؤال)';
+    const CATS = { '1': 'بلاغ عن مستخدم', 'بلاغ': 'بلاغ عن مستخدم', 'مستخدم': 'بلاغ عن مستخدم', '2': 'مشكلة تقنية', 'تقنية': 'مشكلة تقنية', '3': 'حساب وعملات', 'حساب': 'حساب وعملات', 'عملات': 'حساب وعملات', '4': 'اقتراح', 'اقتراح': 'اقتراح', '5': 'ذكاء اصطناعي', 'ذكاء': 'ذكاء اصطناعي' };
+    const pick = Object.keys(CATS).find(k => text === k || text.startsWith(k + ' '));
+    let st = supportBot.get(key), reply = '';
+    if (!st) {
+      if (pick && CATS[pick] !== 'ذكاء اصطناعي') { supportBot.set(key, { step: 'desc', cat: CATS[pick] }); reply = 'تمام، اخترت: ' + CATS[pick] + '. اكتب تفاصيل المشكلة هلا 👇'; }
+      else if (pick) { supportBot.set(key, { step: 'general' }); reply = '🤖 تفضل اسألني أي شي، بجاوبك فوراً!'; }
+      else { supportBot.set(key, { step: 'menu' }); reply = MENU; }
+    } else if (st.step === 'menu') {
+      if (pick && CATS[pick] !== 'ذكاء اصطناعي') { st.step = 'desc'; st.cat = CATS[pick]; reply = 'تمام، اخترت: ' + CATS[pick] + '. اكتب تفاصيل المشكلة هلا 👇'; }
+      else if (pick) { st.step = 'general'; reply = '🤖 تفضل اسألني أي شي، بجاوبك فوراً!'; }
+      else reply = MENU;
+    } else if (st.step === 'general') {
+      if (text === '0' || /قائمة|رجوع/.test(text)) { st.step = 'menu'; reply = MENU; }
+      else reply = aiAnswer(text) + '\n\nاكتب 0 للقائمة الرئيسية، أو اسأل سؤال تاني.';
+    } else { // desc: وصّل البلاغ وانتظر المشرف
+      const ref = Math.floor(1000 + Math.random() * 9000);
+      extra.reports.unshift({ id: ref, key, user: user.name, cat: st.cat, text, at: Date.now() });
+      extra.reports = extra.reports.slice(0, 200);
+      logSec('🎫 بلاغ جديد #' + ref, ip, st.cat + ' — ' + user.name);
+      supportBot.delete(key);
+      reply = '✅ تم استلام بلاغك (' + st.cat + ') برقم #' + ref + '.\nشكراً لصبرك، انتظر لحد ما يرد عليك المشرف بنفسه هنا. 🛡️';
+    }
+    tickets.set(key, [...(tickets.get(key) || []), { from: 'user', text }, { from: 'bot', text: reply }].slice(-100));
     persist();
     return send(res, 200, {});
+  }
+  if (route === 'POST /api/security/revoke') { // 🛡️ إنهاء جلسة معينة من جهاز ثاني
+    if (limited('secrev' + key, 20)) return fail(res, 'على مهلك شوي', 429);
+    const target = String(body.id || '');
+    let hitRev = false;
+    tokens.forEach((v, t) => { if (tokenKey(v) === key && sha(t) === target) { tokens.delete(t); hitRev = true; } });
+    if (!hitRev) return fail(res, 'الجلسة مش موجودة أو مو إلك', 404);
+    user.secLog = [...(user.secLog || []), { at: Date.now(), type: 'إنهاء جلسة', ip: ip.slice(0, 60), ua: String(req.headers['user-agent'] || '').slice(0, 140) }].slice(-30);
+    persist();
+    return send(res, 200, { sessions: mySessions() });
+  }
+  if (route === 'POST /api/security/revoke-others') { // 🛡️ سجّل خروج كل الأجهزة الثانية وخلي هالجلسة بس
+    const cur = sha(token);
+    tokens.forEach((v, t) => { if (tokenKey(v) === key && t !== cur) tokens.delete(t); });
+    user.secLog = [...(user.secLog || []), { at: Date.now(), type: 'إنهاء كل الجلسات الثانية', ip: ip.slice(0, 60), ua: String(req.headers['user-agent'] || '').slice(0, 140) }].slice(-30);
+    persist();
+    return send(res, 200, { sessions: mySessions() });
   }
   if (route === 'POST /api/logout') {
     tokens.delete(sha(token));
@@ -899,6 +1126,7 @@ async function handle(req, res) {
   if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
   if (bonus && url.pathname.startsWith('/api/bonus/')) return bonus.route(res, route, key, body, user);
   if (mega && url.pathname.startsWith('/api/mega/')) return mega.route(res, route, key, body, user);
+  if (empire && url.pathname.startsWith('/api/empire/')) return empire.route(res, route, key, body, user);
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -906,7 +1134,8 @@ async function handle(req, res) {
     if (!strong(next)) return fail(res, STRONG_MSG);
     await setPassword(user, next);
     revoke(key);
-    return login(res, key);
+    user.secLog = [...(user.secLog || []), { at: Date.now(), type: 'تغيير كلمة السر', ip: ip.slice(0, 60), ua: String(req.headers['user-agent'] || '').slice(0, 140) }].slice(-30);
+    return login(res, key, undefined, { ip, ua: req.headers['user-agent'] });
   }
   if (route === 'POST /api/rename') {
     if (limited('rename' + key, 5)) return fail(res, 'استنى دقيقة', 429);
@@ -919,11 +1148,14 @@ async function handle(req, res) {
     const error = renameUser(key, name);
     if (error) return fail(res, error);
     user.renamedAt = Date.now();
-    return login(res, keyOf(name));
+    return login(res, keyOf(name), undefined, { ip, ua: req.headers['user-agent'] });
   }
   if (route === 'POST /api/avatar') {
     if (limited('avatar' + key, 5)) return fail(res, 'على مهلك شوي', 429);
+    if (off.freezeImages || off.images) return fail(res, 'رفع الصور مجمّد مؤقتاً من المشرف 🧊', 403);
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,40000}$/.test(body.image)) return fail(res, 'صورة غير صالحة');
+    const avi = jpegInfo(body.image);
+    if (!avi || !avi.w || avi.w > 4096 || avi.h > 4096) return fail(res, 'الصورة تالفة أو كبيرة زيادة');
     user.avatar = body.image;
     user.av = Date.now();
     persist();
@@ -936,15 +1168,16 @@ async function handle(req, res) {
     const id = clean(body.item, 20), owned = (user.owned ||= []);
     if (route === 'POST /api/equip') {
       if (id && !owned.includes(id)) return fail(res, 'ما عندك هالتأثير');
-      if (STAFF_FX.includes(id) && !user.admin) return fail(res, 'هالتأثير للإدارة والمشرفين بس 🛡️');
+      if ((STAFF_FX.includes(id) || SHOP[id]?.exclusive === 'staff' || SHOP[id]?.exclusive === 'admin') && !user.admin) return fail(res, 'هالتأثير للإدارة والمشرفين بس 🛡️');
       user.fx = id;
     } else {
       const item = Object.hasOwn(SHOP, id) && SHOP[id];
       if (!item) return fail(res, 'غير موجود');
       if (item.exclusive) return fail(res, 'هالتأثير حصري وما ينباع بالمتجر 🔒');
       if (owned.includes(id)) return fail(res, 'اشتريته من قبل');
-      if ((user.coins || 0) < item.price) return fail(res, 'ما معك قطع كفاية');
-      user.coins -= item.price;
+      const price = Math.max(1, Math.round(item.price * evFlag('discount', 1)));
+      if ((user.coins || 0) < price) return fail(res, 'ما معك قطع كفاية');
+      user.coins -= price;
       owned.push(id);
       user.fx = id;
     }
@@ -956,8 +1189,8 @@ async function handle(req, res) {
   }
   if (route === 'POST /api/boost') { // 🚀 البوست: شارة جنب الاسم بـ 100 ألف قطعة، ومستواه بيزيد مع كل بوست
     if (limited('boost' + key, 5)) return fail(res, 'على مهلك شوي', 429);
-    const COST = 100000;
-    if ((user.coins || 0) < COST) return fail(res, 'البوست بـ 100 ألف قطعة 🪙 — ما معك كفاية');
+    const COST = evFlag('boostHalf', false) ? 50000 : 100000;
+    if ((user.coins || 0) < COST) return fail(res, 'البوست بـ ' + COST.toLocaleString('en') + ' قطعة 🪙 — ما معك كفاية');
     user.coins -= COST;
     user.boosts = (user.boosts || 0) + 1;
     user.xp = (user.xp || 0) + 50;
@@ -968,11 +1201,48 @@ async function handle(req, res) {
     sendOnline();
     return send(res, 200, { boosts: user.boosts });
   }
+  if (route === 'POST /api/visibility') { // 👁️ إظهار/إخفاء حالة الاتصال (متصل/غير متصل)
+    user.showOnline = body.show !== false;
+    persist();
+    push(key, wallet(user));
+    sendOnline();
+    return send(res, 200, { showOnline: user.showOnline });
+  }
+  if (route === 'POST /api/profile-fx') { // 🖼️ تأثير البروفايل العام (مثل ديسكورد)
+    const id = clean(body.item, 20);
+    if (id) {
+      if (!(user.owned || []).includes(id)) return fail(res, 'ما عندك هالتأثير');
+      if ((STAFF_FX.includes(id) || SHOP[id]?.exclusive === 'staff' || SHOP[id]?.exclusive === 'admin') && !user.admin) return fail(res, 'هالتأثير للإدارة بس 🛡️');
+    }
+    user.pfx = id;
+    persist();
+    push(key, wallet(user));
+    refresh(key);
+    sendOnline();
+    return send(res, 200, { pfx: user.pfx });
+  }
 
   const c = online.get(key);
   if (!c) return fail(res, 'الاتصال مقطوع، حدّث الصفحة', 409);
 
+  if (route === 'POST /api/call-state') { // 🎙️/🔊 حالة المايك والسماعة تظهر للي بالغرفة
+    if (typeof body.mic === 'boolean') { c.micOn = body.mic; c.micKnown = true; }
+    if (typeof body.deaf === 'boolean') c.deafOn = body.deaf;
+    refresh(key);
+    return send(res, 200, {});
+  }
+  if (route === 'POST /api/music-loop') { // 🔁 تكرار الأغنية الحالية
+    const song = c.room && music.get(c.room);
+    if (!song) return fail(res, 'ما في أغنية شغالة');
+    const r = rooms.get(c.room);
+    if (!user.admin && r?.owner !== key && song.by !== key) return fail(res, 'بس صاحب الغرفة أو اللي شغّل الأغنية أو المشرف');
+    song.loop = body.on !== false;
+    inRoom(c.room).forEach(k => push(k, { type: 'music', music: song }));
+    return send(res, 200, { loop: song.loop });
+  }
+
   if (route === 'POST /api/create' || route === 'POST /api/join') {
+    if (off.lockdown && !user.admin) return fail(res, '🔒 وضع الإغلاق الأمني شغال — ما حدا يدخل غرف هلأ إلا المشرف', 403);
     if (limited('room' + key, 15)) return fail(res, 'محاولات كثيرة، استنى دقيقة', 429);
     const room = cleanRoom(body.room), password = String(body.password ?? '').slice(0, 50);
     if (url.pathname === '/api/create') {
@@ -1011,12 +1281,15 @@ async function handle(req, res) {
     const text = clean(body.text, 1000), image = String(body.image || '');
     if (!c.room || (!text && !image)) return send(res, 200, {});
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
+    if (text.startsWith('/') && runSlash(key, text, res)) return undefined;
     const sRoom = rooms.get(c.room);
-    if (sRoom?.slow && sRoom.owner !== key && !user.admin && c.lastChat && Date.now() - c.lastChat < sRoom.slow * 1000)
+    if (sRoom?.slow && !evFlag('slowOff', false) && sRoom.owner !== key && !user.admin && c.lastChat && Date.now() - c.lastChat < sRoom.slow * 1000)
       return fail(res, '⏳ الوضع البطيء شغال: استنى ' + Math.ceil((sRoom.slow * 1000 - (Date.now() - c.lastChat)) / 1000) + ' ثانية', 429);
     if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
-    if (image && off.images) return fail(res, OFF_MSG, 403);
+    if (off.lockdown && !user.admin) return fail(res, '🔒 وضع الإغلاق الأمني شغال مؤقتاً', 403);
+    if (image && (off.images || off.freezeImages)) return fail(res, 'رفع الصور مجمّد مؤقتاً 🧊', 403);
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
+    if (image) { const ji = jpegInfo(image); if (!ji || !ji.w || ji.w > 4096 || ji.h > 4096) return fail(res, 'الصورة تالفة أو كبيرة زيادة'); }
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
     const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', mood: user.status?.e || '', boosts: user.boosts || 0, text, image: image || undefined, at: Date.now() };
@@ -1036,7 +1309,7 @@ async function handle(req, res) {
     if (url.pathname === '/api/music-stop') music.delete(room);
     else {
       if (off.music) return fail(res, OFF_MSG, 403);
-      if (limited('music' + key, 6)) return fail(res, 'على مهلك شوي', 429);
+      if (!evFlag('noMusicLimit', false) && limited('music' + key, 6)) return fail(res, 'على مهلك شوي', 429);
       const q = clean(body.q, 200);
       if (!q) return fail(res, 'اكتب اسم الأغنية');
       const isPureYtUrl = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be|music\.youtube\.com)\/\S+$/i.test(q);
@@ -1044,7 +1317,7 @@ async function handle(req, res) {
       const song = await findSong(q);
       if (song.error) return fail(res, song.error);
       if (c.room !== room) return send(res, 200, {});
-      music.set(room, { ...song, by: user.name, startedAt: Date.now() });
+      music.set(room, { ...song, by: key, byName: user.name, loop: !!evFlag('musicLoop', false), startedAt: Date.now() });
     }
     sendMusic(room);
     return send(res, 200, {});
@@ -1133,7 +1406,7 @@ try {
 
 const levelOf = xp => { let lv = 1; while ((xp || 0) >= 25 * lv * lv) lv++; return lv; };
 try {
-  social = require('./social.js')({ users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock });
+  social = require('./social.js')({ users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock, shop: SHOP });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('social.js:', e.message); }
 
 try {
@@ -1143,6 +1416,10 @@ try {
 try {
   mega = require('./mega.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, clean, isBad, punish, isMuted, person, sendOnline, levelOf });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('mega.js:', e.message); }
+
+try {
+  empire = require('./empire.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, clean, isBad, punish, isMuted, person, sendOnline, levelOf, keyOf, extra, shop: SHOP, grantFx, musicApi });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('empire.js:', e.message); }
 
 let extras = async () => false; // ميزات إضافية: مكافأة يومية + المتصدرين + نرد (ملف extras.js، اختياري)
 try {

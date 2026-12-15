@@ -31,6 +31,11 @@ function client() {
     #dmLog { height: 42vh; }
     #profile .big { width: 96px; height: 96px; margin: 6px auto 10px; font-size: 40px; }
     #profile .big img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    #profile .pf-banner { height: 86px; border-radius: 16px; margin-bottom: 8px; background: linear-gradient(120deg,#312e81,#7c3aed,#ec4899); background-size: 180% 180%; animation: shine 5s ease infinite; }
+    #profile .pf-fxgrid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 8px; }
+    #profile .pf-fxgrid .chip { cursor: default; }
+    #profile .pf-fxgrid .chip.selfx { cursor: pointer; border-style: dashed; }
+    #profile .pf-stats { font-weight: 700; margin: 4px 0; }
     #profile .center { text-align: center; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
     .chips span { background: #7f56d933; border: 1px solid #7f56d9; border-radius: 999px; padding: 3px 10px; font-size: 13px; }
@@ -45,7 +50,7 @@ function client() {
 
   window.plugins ||= {};
   const on = (type, fn) => { const old = window.plugins[type]; window.plugins[type] = m => { old?.(m); fn(m); }; };
-  let S = { friends: [], requests: [], blocked: [], privacy: { calls: 'all', dm: 'all' }, bio: '', lv: 1, xp: 0, xpNext: 25, title: '' };
+  let S = { friends: [], requests: [], blocked: [], privacy: { calls: 'all', dm: 'all' }, bio: '', lv: 1, xp: 0, xpNext: 25, title: '', pfx: '', showOnline: true, boosts: 0, presence: 0, coins: 0, ownedFx: [] };
   let view = '', tab = 'rooms', dmPeer = null;
 
   // ----- أدوات صغيرة -----
@@ -56,6 +61,7 @@ function client() {
     return w;
   };
   const call = async (path, body) => { try { return await api('/api/social/' + path, body || {}); } catch (e) { toast(e.message); } };
+  const callCore = async (path, body) => { try { return await api(path, body || {}); } catch (e) { toast(e.message); } };
   const mini = (label, parent, fn, cls = 'alt') => { const b = el('button', label, parent, cls); b.type = 'button'; b.onclick = fn; return b; };
 
   // ----- نافذة تأكيد / إدخال مخصصة بدل confirm و prompt -----
@@ -161,7 +167,7 @@ function client() {
       ava(f, row);
       const who = el('div', '', row, 'who');
       if (f.fx && i < 10) fxEl('span', f.name, who, f.fx); else el('span', f.name, who);
-      el('small', (f.online ? (f.room ? '🟢 بغرفة ' + f.room : '🟢 متصل') : '⚪ مش متصل') + ' • مستوى ' + f.lv + (f.mood ? ' ' + f.mood : '') + (f.dnd ? ' 🌙' : '') + (f.status ? ' • ' + f.status : ''), who);
+      el('small', (f.online ? (f.room ? '🟢 بغرفة ' + f.room : '🟢 متصل') : '⚪ مش متصل' + (f.lastSeen ? ' • آخر ظهور ' + new Date(f.lastSeen).toLocaleDateString('ar') : '')) + ' • مستوى ' + f.lv + (f.pfx && i < 6 ? ' • 🖼️' : '') + (f.mood ? ' ' + f.mood : '') + (f.dnd ? ' 🌙' : '') + (f.status ? ' • ' + f.status : ''), who);
       const dm = mini('💬', row, () => openDm(f.id, f.name), '');
       if (f.unread) el('span', String(f.unread), dm, 'dot');
       if (f.online && !off.calls) mini('📞', row, () => { unlockAudio(); act('/api/call', { target: f.id }); });
@@ -243,19 +249,32 @@ function client() {
     if (!p) return;
     pBox.querySelectorAll('.fx-badge').forEach(dropFx);
     pBox.replaceChildren();
+    const pfx = p.pfx || p.fx || '';
+    el('div', '', pBox, 'pf-banner' + (p.pbg ? ' pbg-' + p.pbg : '') + (pfx ? ' fx-' + pfx : ''));
     const c = el('div', '', pBox, 'center');
-    const wrap = el('div', '', c, avFxClass(p.fx));
+    const wrap = el('div', '', c, avFxClass(pfx));
     const big = el('div', '', wrap, 'avatar big');
     if (p.av) el('img', '', big).src = avatarUrl(p.id, p.av); else big.textContent = (p.name || '؟')[0];
     const h = el('h3', '', c);
-    fxEl('span', p.name, h, p.fx);
+    fxEl('span', p.name, h, pfx);
     el('div', '⭐ مستوى ' + p.lv + ' — ' + p.title, c);
     const bar = el('div', '', c, 'xpbar');
     el('i', '', bar).style.width = Math.min(100, Math.round(100 * (p.xp - p.xpBase) / Math.max(1, p.xpNext - p.xpBase))) + '%';
     el('small', p.xp + ' / ' + p.xpNext + ' XP', c);
     el('p', p.bio || (p.self ? 'ما كتبت نبذة. بتقدر تكتبها من الإعدادات.' : 'ما كتب نبذة'), c);
     if (p.badges.length) { const chips = el('div', '', c, 'chips'); p.badges.forEach(b => el('span', b, chips)); }
-    el('small', (p.online ? '🟢 متصل' : '⚪ مش متصل') + (p.since ? ' • منضم من ' + new Date(p.since).toLocaleDateString('ar') : ''), c);
+    el('div', '🚀 بوست ×' + (p.boosts || 0) + ' • ⏳ حضور ' + (p.presenceDays || 0) + ' يوم • 🪙 ' + (p.coins || 0).toLocaleString('en') + (p.clanTag ? ' • 🏰 [' + p.clanTag + '] ' + p.clanName : ''), c, 'pf-stats');
+    if (p.effects?.length) {
+      el('h4', '✨ تأثيرات ' + p.name, c);
+      const grid = el('div', '', c, 'pf-fxgrid');
+      p.effects.forEach(e => {
+        const chip = el('span', '', grid, 'chip' + (p.self ? ' selfx' : ''));
+        fxEl('span', e.name, chip, e.id);
+        if (p.self) { chip.title = 'فعّل كتأثير بروفايلك'; chip.onclick = async () => { if (await callCore('/api/profile-fx', { item: e.id })) { toast('🖼️ صار «' + e.name + '» تأثير بروفايلك'); openProfile(id); } }; }
+      });
+      if (p.self) el('small', 'اضغط أي تأثير من تأثيراتك عشان تخليه تأثير بروفايلك 🖼️', c);
+    }
+    el('small', (p.online ? '🟢 متصل' : '⚪ مش متصل' + (p.lastSeen ? ' • آخر ظهور ' + new Date(p.lastSeen).toLocaleString('ar') : '')) + (p.since ? ' • منضم من ' + new Date(p.since).toLocaleDateString('ar') : ''), c);
     const btns = el('div', '', c, 'pbtns');
     if (!p.self) {
       if (p.friend) mini('💔 إلغاء الصداقة', btns, async () => { await call('friend-remove', { id }); toast('تم إلغاء الصداقة'); pBox.close(); });
@@ -306,6 +325,7 @@ function client() {
   bio.maxLength = 80;
   bio.placeholder = 'نبذة قصيرة عنك (80 حرف)';
   mini('حفظ النبذة', set, async () => { if (await call('bio', { text: bio.value })) toast('✅ انحفظت'); }, '');
+  // 👁️ الحالة وتأثير البروفايل موجودان بقسم المظهر بالإعدادات الأساسية (index.html)
   sec('🔒 الخصوصية');
   const selects = {};
   for (const [key, label] of [['calls', 'مين بيقدر يتصل فيك'], ['dm', 'مين بيقدر يراسلك']]) {
@@ -392,7 +412,7 @@ function client() {
 
 // ---------- جزء السيرفر ----------
 module.exports = ctx => {
-  const { users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock } = ctx;
+  const { users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock, shop = {} } = ctx;
   const arr = (u, f) => (u[f] ||= []);
   const isFriend = (a, b) => !!users.get(a)?.friends?.includes(b);
   const hasBlocked = (a, b) => !!users.get(a)?.blocked?.includes(b); // a حاظر b
@@ -415,12 +435,14 @@ module.exports = ctx => {
       type: 'social',
       friends: some(u.friends || []).map(id => {
         const f = users.get(id), c = online.get(id), r = c?.room && rooms.get(c.room);
-        return { id, name: f.name, av: f.av || 0, fx: f.fx || '', lv: levelOf(f.xp), mood: f.status?.e || '', status: f.status?.t || '', dnd: !!f.dnd, online: !!c?.res, room: r && !r.private ? c.room : null, locked: !!r?.password, unread: u.unread?.[id] || 0 };
+        return { id, name: f.name, av: f.av || 0, fx: f.fx || '', pfx: f.pfx || f.fx || '', lv: levelOf(f.xp), mood: f.status?.e || '', status: f.status?.t || '', dnd: !!f.dnd, online: !!c?.res && f.showOnline !== false, lastSeen: f.lastSeenAt || 0, room: r && !r.private ? c.room : null, locked: !!r?.password, unread: u.unread?.[id] || 0 };
       }),
       requests: some(u.requests || []).map(id => ({ id, name: users.get(id).name, av: users.get(id).av || 0 })),
       blocked: some(u.blocked || []).map(id => ({ id, name: users.get(id).name })),
       privacy: { calls: u.privacy?.calls || 'all', dm: u.privacy?.dm || 'all' },
       bio: u.bio || '', lv, xp: u.xp || 0, xpNext: next(lv), title: titleOf(lv),
+      pfx: u.pfx || '', showOnline: u.showOnline !== false, boosts: u.boosts || 0, presence: u.presence || 0, coins: u.coins || 0,
+      ownedFx: (u.owned || []).map(id => ({ id, name: shop[id]?.name || id })),
     };
   }
   const pushState = k => { if (online.get(k)?.res) push(k, state(k)); };
@@ -478,8 +500,10 @@ module.exports = ctx => {
         if (!t) return fail(res, 'المستخدم غير موجود', 404);
         const lv = levelOf(t.xp);
         return send(res, 200, {
-          id, name: t.name, av: t.av || 0, fx: t.fx || '', bio: t.bio || '', mood: t.status?.e || '', status: t.status?.t || '', dnd: !!t.dnd, lv, xp: t.xp || 0, xpBase: lv === 1 ? 0 : next(lv - 1), xpNext: next(lv), title: titleOf(lv),
-          badges: badges(id, t), online: !!online.get(id)?.res, since: t.createdAt || 0, self: id === key,
+          id, name: t.name, av: t.av || 0, fx: t.fx || '', pfx: t.pfx || t.fx || '', pbg: t.emp?.pbg || '', clanTag: extra.empire?.clans?.[t.emp?.clanId || '']?.tag || '', clanName: extra.empire?.clans?.[t.emp?.clanId || '']?.name || '', bio: t.bio || '', mood: t.status?.e || '', status: t.status?.t || '', dnd: !!t.dnd, lv, xp: t.xp || 0, xpBase: lv === 1 ? 0 : next(lv - 1), xpNext: next(lv), title: t.emp?.title || titleOf(lv),
+          boosts: t.boosts || 0, presenceDays: Math.floor((t.presence || 0) / 86400), coins: t.coins || 0,
+          effects: (t.owned || []).map(fxid => ({ id: fxid, name: shop[fxid]?.name || fxid })),
+          badges: badges(id, t), online: !!online.get(id)?.res && t.showOnline !== false, lastSeen: t.lastSeenAt || 0, since: t.createdAt || 0, self: id === key,
           friend: isFriend(key, id), pending: !!t.requests?.includes(key), incoming: !!user.requests?.includes(id), blocked: hasBlocked(key, id),
         });
       }
@@ -533,6 +557,19 @@ module.exports = ctx => {
       if (route === 'POST /api/social/privacy') {
         const p = (user.privacy ||= {});
         for (const k of ['calls', 'dm']) if (MODES.includes(body[k])) p[k] = body[k];
+        return done();
+      }
+      if (route === 'POST /api/social/visibility') {
+        user.showOnline = body.show !== false;
+        return done();
+      }
+      if (route === 'POST /api/social/profile-fx') {
+        const fxid = clean(body.item, 20);
+        if (fxid) {
+          if (!(user.owned || []).includes(fxid)) return fail(res, 'ما عندك هالتأثير');
+          if ((shop[fxid]?.exclusive === 'staff' || shop[fxid]?.exclusive === 'admin') && !user.admin) return fail(res, 'هالتأثير للإدارة بس 🛡️');
+        }
+        user.pfx = fxid;
         return done();
       }
       if (route === 'POST /api/social/bio') {
