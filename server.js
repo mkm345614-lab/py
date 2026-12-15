@@ -20,6 +20,7 @@ let news = [], words = [];
 const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
 let social = null; // الأصدقاء والرسائل الخاصة والحظر، بملف social.js (اختيارية)
 let bonus = null; // عشر ميزات إضافية: حالة، تفاعلات، تثبيت، بطء، ثيم الغرفة، ألعاب... بملف bonus.js (اختيارية)
+let mega = null; // ٣٠ ميزة ميغا: ألعاب مبارزات، صانع GIF، رسم جماعي، مزاد، سبورة... بملف mega.js (اختيارية)
 const extra = { reports: [] }; // بلاغات المستخدمين
 let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
@@ -346,6 +347,18 @@ const SHOP = {
   nebula: { name: 'سديم ملون', price: 1250 },
   phoenix: { name: 'أجنحة العنقاء', price: 1300 },
   blackhole: { name: 'ثقب أسود', price: 1600 },
+  storm: { name: 'عاصفة المطر', price: 430 },
+  autumn: { name: 'أوراق الخريف', price: 470 },
+  jelly: { name: 'قناديل البحر', price: 560 },
+  comet: { name: 'مذنّبات سماوية', price: 690 },
+  vortex: { name: 'دوامة النجوم', price: 820 },
+  prism: { name: 'منشور الضوء', price: 890 },
+  butterflies: { name: 'فراشات ملونة', price: 990 },
+  constellation: { name: 'كوكبة النجوم', price: 1080 },
+  fireworks: { name: 'ألعاب نارية', price: 1180 },
+  tornado: { name: 'إعصار دوّار', price: 1280 },
+  koi: { name: 'بركة الكوي', price: 1420 },
+  sunrise: { name: 'شروق الشمس', price: 1550 },
 };
 // تنظيف بيانات قديمة/معطوبة عند التحميل: قطع سالبة أو NaN، تأثيرات مش بالمتجر، قوائم مش مصفوفات
 function sanitizeUser(u) {
@@ -531,6 +544,11 @@ async function handle(req, res) {
     if (!bonus) return fail(res, 'غير موجود', 404);
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(bonus.script);
+  }
+
+  if (route === 'GET /mega-gif.js' || route === 'GET /mega-client.js') { // واجهة الميغا وصانع الـ GIF (ملفات مستقلة)
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(__dirname, route === 'GET /mega-gif.js' ? 'mega-gif.js' : 'mega-client.js')));
   }
 
   if (route === 'GET /social.js') {
@@ -786,11 +804,12 @@ async function handle(req, res) {
 
   if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
-  if (user.ban && (route === 'GET /api/extras' || route === 'GET /api/poll' || route === 'GET /api/bonus/me')) return fail(res, 'حسابك مبند', 403);
+  if (user.ban && (route === 'GET /api/extras' || route === 'GET /api/poll' || route === 'GET /api/bonus/me' || route === 'GET /api/mega/me' || route === 'GET /api/mega/top' || route === 'GET /api/mega/search')) return fail(res, 'حسابك مبند', 403);
   if (req.method === 'GET' && bonus && await bonus.get(route, key, user, res)) return;
+  if (req.method === 'GET' && mega && await mega.get(route, key, user, res, url)) return;
   if (req.method === 'GET' && await extras(route, key, user, {}, res)) return;
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
-  const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' ? 450000 : 64000);
+  const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' || route === 'POST /api/mega/share-image' ? 450000 : 64000);
 
   if (route === 'POST /api/support') { // متاح للمبند كمان عشان يعترض
     if (limited('support' + key, 10)) return fail(res, 'رسائل كثيرة، استنى دقيقة', 429);
@@ -817,6 +836,7 @@ async function handle(req, res) {
   }
   if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
   if (bonus && url.pathname.startsWith('/api/bonus/')) return bonus.route(res, route, key, body, user);
+  if (mega && url.pathname.startsWith('/api/mega/')) return mega.route(res, route, key, body, user);
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -1037,6 +1057,10 @@ try {
 try {
   bonus = require('./bonus.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, clean, isBad, punish, isMuted, person, sendOnline, levelOf });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('bonus.js:', e.message); }
+
+try {
+  mega = require('./mega.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, clean, isBad, punish, isMuted, person, sendOnline, levelOf });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('mega.js:', e.message); }
 
 let extras = async () => false; // ميزات إضافية: مكافأة يومية + المتصدرين + نرد (ملف extras.js، اختياري)
 try {
