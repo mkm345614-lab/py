@@ -18,12 +18,13 @@ const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Ma
 const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من حساب جديد
 let news = [], words = [];
 const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
+let ready = false; // ما منقبل طلبات API إلا بعد ما تتحمّل البيانات
 let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
 
 async function redis(cmd) {
-  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd) });
+  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(+process.env.REDIS_TIMEOUT_MS || 10000) }); // مهلة: ما يعلّق التشغيل
   if (!r.ok) throw new Error('database ' + r.status);
   return (await r.json()).result;
 }
@@ -55,6 +56,7 @@ async function load() {
 let saveTimer = null, saving = Promise.resolve(true), lastSaved = '';
 let backup = null; // الحفظ التلقائي، بملف backup.js
 function flush() { // بترجّع true إذا البيانات محفوظة
+  if (!ready) return Promise.resolve(false); // ما منحفظ قبل ما نقرأ القديم، عشان ما نمسحه
   clearTimeout(saveTimer);
   saveTimer = null;
   const data = JSON.stringify({
@@ -451,7 +453,9 @@ async function handle(req, res) {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', csp("'none'"));
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(ready ? 'ok' : 'loading'); }
   if (url.pathname.startsWith('/api/') && limited('ip' + ip, 1500)) return fail(res, 'طلبات كثيرة، استنى دقيقة', 429);
+  if (!ready && url.pathname.startsWith('/api/')) return fail(res, 'السيرفر عم يحمّل البيانات، جرّب بعد ثواني', 503);
 
   if (req.method === 'POST' && req.headers.origin && req.headers.host) {
     try {
@@ -903,19 +907,28 @@ try {
   backup = require('./backup.js')({ history, rooms, redis, remote: !!RURL, flush });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('backup.js:', e.message); }
 
-load().then(async () => {
-  await backup?.restore();
-  const server = http.createServer((req, res) => handle(req, res).catch(e => {
-    console.error(e.message);
-    if (!res.headersSent) fail(res, 'طلب غير صالح');
-  }));
-  server.headersTimeout = 15000; // ضد الطلبات البطيئة اللي بتعلّق السيرفر
-  server.requestTimeout = 30000;
-  server.maxHeadersCount = 60;
-  server.listen(PORT, () => {
-    console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
-    if (process.env.ADMIN_PASSWORD && ADMIN_PASSWORD.length < 12) console.log('تنبيه: كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر');
-    if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
-  });
-  setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
-}).catch(e => { console.error('ما قدرت أقرأ قاعدة البيانات:', e.message); process.exit(1); });
+// السيرفر بيفتح البورت فوراً (عشان Render يعتبر التشغيل ناجح)، والبيانات بتتحمّل بالخلفية.
+// لو القراءة فشلت بنعيد المحاولة وبنكتب السبب بالسجل، وما منحفظ شي قبل ما نقرأ القديم.
+const server = http.createServer((req, res) => handle(req, res).catch(e => {
+  console.error(e.message);
+  if (!res.headersSent) fail(res, 'طلب غير صالح');
+}));
+server.headersTimeout = 15000; // ضد الطلبات البطيئة اللي بتعلّق السيرفر
+server.requestTimeout = 30000;
+server.maxHeadersCount = 60;
+server.listen(PORT, () => {
+  console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
+  if (process.env.ADMIN_PASSWORD && ADMIN_PASSWORD.length < 12) console.log('تنبيه: كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر');
+  if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
+});
+setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
+
+(async function boot() {
+  for (let n = 1; ; n++) {
+    try { await load(); await backup?.restore(); ready = true; console.log('تم تحميل البيانات'); return; }
+    catch (e) {
+      console.error(`ما قدرت أقرأ قاعدة البيانات (محاولة ${n}):`, e.message);
+      await new Promise(r => setTimeout(r, Math.min(30000, 3000 * n)));
+    }
+  }
+})();
