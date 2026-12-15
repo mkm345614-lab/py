@@ -161,7 +161,7 @@ function client() {
       ava(f, row);
       const who = el('div', '', row, 'who');
       if (f.fx && i < 10) fxEl('span', f.name, who, f.fx); else el('span', f.name, who);
-      el('small', (f.online ? (f.room ? '🟢 بغرفة ' + f.room : '🟢 متصل') : '⚪ مش متصل') + ' • مستوى ' + f.lv, who);
+      el('small', (f.online ? (f.room ? '🟢 بغرفة ' + f.room : '🟢 متصل') : '⚪ مش متصل') + ' • مستوى ' + f.lv + (f.mood ? ' ' + f.mood : '') + (f.dnd ? ' 🌙' : '') + (f.status ? ' • ' + f.status : ''), who);
       const dm = mini('💬', row, () => openDm(f.id, f.name), '');
       if (f.unread) el('span', String(f.unread), dm, 'dot');
       if (f.online && !off.calls) mini('📞', row, () => { unlockAudio(); act('/api/call', { target: f.id }); });
@@ -191,6 +191,7 @@ function client() {
   dmLog.id = 'dmLog';
   const dmErr = el('p', '', dmBox);
   dmErr.style.color = '#fda29b';
+  el('small', '⚠️ ملاحظة خصوصية: المشرف بيقدر يشوف هالمحادثة للإشراف على إساءة الاستخدام', dmBox);
   const dmForm = el('form', '', dmBox, 'row');
   const dmInput = el('input', '', dmForm);
   dmInput.maxLength = 500;
@@ -391,7 +392,7 @@ function client() {
 
 // ---------- جزء السيرفر ----------
 module.exports = ctx => {
-  const { users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf } = ctx;
+  const { users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock } = ctx;
   const arr = (u, f) => (u[f] ||= []);
   const isFriend = (a, b) => !!users.get(a)?.friends?.includes(b);
   const hasBlocked = (a, b) => !!users.get(a)?.blocked?.includes(b); // a حاظر b
@@ -414,7 +415,7 @@ module.exports = ctx => {
       type: 'social',
       friends: some(u.friends || []).map(id => {
         const f = users.get(id), c = online.get(id), r = c?.room && rooms.get(c.room);
-        return { id, name: f.name, av: f.av || 0, fx: f.fx || '', lv: levelOf(f.xp), online: !!c?.res, room: r && !r.private ? c.room : null, locked: !!r?.password, unread: u.unread?.[id] || 0 };
+        return { id, name: f.name, av: f.av || 0, fx: f.fx || '', lv: levelOf(f.xp), mood: f.status?.e || '', status: f.status?.t || '', dnd: !!f.dnd, online: !!c?.res, room: r && !r.private ? c.room : null, locked: !!r?.password, unread: u.unread?.[id] || 0 };
       }),
       requests: some(u.requests || []).map(id => ({ id, name: users.get(id).name, av: users.get(id).av || 0 })),
       blocked: some(u.blocked || []).map(id => ({ id, name: users.get(id).name })),
@@ -453,6 +454,7 @@ module.exports = ctx => {
       if (u.unread) delete u.unread[id];
     });
     rooms.forEach(r => { if (r.owner === id) r.owner = ''; });
+    extra.reports = (extra.reports || []).filter(r => r.from !== id && r.target !== id);
   }
   const link = (a, b) => {
     for (const [x, y] of [[a, b], [b, a]]) {
@@ -476,7 +478,7 @@ module.exports = ctx => {
         if (!t) return fail(res, 'المستخدم غير موجود', 404);
         const lv = levelOf(t.xp);
         return send(res, 200, {
-          id, name: t.name, av: t.av || 0, fx: t.fx || '', bio: t.bio || '', lv, xp: t.xp || 0, xpBase: lv === 1 ? 0 : next(lv - 1), xpNext: next(lv), title: titleOf(lv),
+          id, name: t.name, av: t.av || 0, fx: t.fx || '', bio: t.bio || '', mood: t.status?.e || '', status: t.status?.t || '', dnd: !!t.dnd, lv, xp: t.xp || 0, xpBase: lv === 1 ? 0 : next(lv - 1), xpNext: next(lv), title: titleOf(lv),
           badges: badges(id, t), online: !!online.get(id)?.res, since: t.createdAt || 0, self: id === key,
           friend: isFriend(key, id), pending: !!t.requests?.includes(key), incoming: !!user.requests?.includes(id), blocked: hasBlocked(key, id),
         });
@@ -592,6 +594,7 @@ module.exports = ctx => {
           if (!ok) return fail(res, 'كلمة السر غلط', 401);
           disconnect(key, { type: 'logout', note: 'انحذف حسابك' });
           revoke(key);
+          unblock?.(key);
           users.delete(key);
           tickets.delete(key);
           purge(key);

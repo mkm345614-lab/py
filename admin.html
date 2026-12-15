@@ -21,6 +21,13 @@
   #stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
   #stats span { background: #182230; border: 1px solid #344054; border-radius: 10px; padding: 6px 10px; font-size: 14px; }
   #userSearch { width: 100%; margin: 8px 0; }
+  .dmmsg { background: #283446; border-radius: 10px; padding: 6px 10px; margin: 4px 0; overflow-wrap: anywhere; }
+  .dmmsg.from-a { background: #3b2d63; }
+  .dmmsg small { color: #98a2b3; display: block; }
+  .dmbox { max-height: 280px; overflow-y: auto; margin-top: 6px; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: #c4b5fd; }
+  .rowbtns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -48,6 +55,7 @@
   <button data-tab="tickets">🛠️ الدعم</button>
   <button data-tab="news">📢 الأخبار</button>
   <button data-tab="features">⚙️ الخاصيات</button>
+  <button data-tab="dms">💬 المحادثات الخاصة</button>
   <button data-tab="reports">🚩 البلاغات</button>
   <button data-tab="words">🚫 الكلمات الممنوعة</button>
   <button data-tab="security">🛡️ الأمان</button>
@@ -79,7 +87,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let data = null, tab = 'users', banId = null, searchQ = '', session = '';
+let data = null, tab = 'users', banId = null, searchQ = '', session = '', dmData = null, dmQ = '', dmTimer = null;
 
 function el(tag, text, parent, cls) {
   const e = document.createElement(tag);
@@ -104,6 +112,7 @@ async function api(path, body) {
 function locked() { // الجلسة خلصت: منخفي كل البيانات
   session = '';
   data = null;
+  dmData = null;
   $('f').hidden = false;
   for (const id of ['tabs', 'stats', 'topBar']) $(id).hidden = true;
   $('out').replaceChildren();
@@ -121,6 +130,7 @@ async function load() {
       '🚪 ' + data.rooms.length + ' غرفة',
       '🛠️ ' + data.tickets.length + ' تذكرة',
       '🚩 ' + (data.reports || []).length + ' بلاغ',
+      '💬 ' + Math.round(data.users.reduce((n, u) => n + (u.dmPeers || 0), 0) / 2) + ' محادثة خاصة',
       ...(data.backup ? [data.backup.error ? '❌ الحفظ: ' + data.backup.error : '💾 آخر حفظ: ' + (data.backup.at ? new Date(data.backup.at).toLocaleTimeString('ar') : 'لسا') + (data.backup.remote ? ' (Upstash)' : ' (على السيرفر بس)')] : []),
     ]) el('span', txt, $('stats'));
     $('err').textContent = [!data.permanent && '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.', data.weak && '⚠️ كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر.'].filter(Boolean).join(' ');
@@ -158,6 +168,7 @@ function render() {
     }
     return;
   }
+  if (tab === 'dms') { renderDms(); return; }
   let list = data[tab];
   if (tab === 'users') {
     const s = el('input', '', out);
@@ -201,6 +212,11 @@ function render() {
         if (to) run('rename-room', { name: item.name, to });
       };
       el('div', 'الموجودين: ' + (item.online.join('، ') || 'لا أحد'), c);
+      if (item.recent?.length) {
+        const d = el('details', '', c);
+        el('summary', '💬 آخر رسائل الشات (' + item.recent.length + ')', d);
+        item.recent.forEach(m => el('div', m.name + ': ' + (m.text || '') + ' — ' + new Date(m.at).toLocaleTimeString('ar'), d));
+      }
       if (item.song) {
         el('div', '🎵 ' + item.song, c);
         el('button', 'وقّف الأغنية', c, 'alt').onclick = () => run('stop-music', { name: item.name });
@@ -227,6 +243,62 @@ function render() {
       const sendReply = () => input.value.trim() && run('reply', { id: item.id, text: input.value });
       input.onkeydown = e => e.key === 'Enter' && sendReply();
       el('button', 'رد', c).onclick = sendReply;
+    }
+  }
+}
+function openBan(id, name) {
+  banId = id;
+  $('banName').textContent = name;
+  $('reason').value = $('message').value = $('banErr').textContent = '';
+  $('banBox').showModal();
+}
+async function loadDms() {
+  try { dmData = await api('dms' + (dmQ.trim() ? '?q=' + encodeURIComponent(dmQ.trim()) : '')); }
+  catch (e) { dmData = { convos: [], error: e.message }; }
+  renderDmListOnly();
+}
+function renderDms() {
+  const out = $('out');
+  out.replaceChildren();
+  const s = el('input', '', out);
+  s.id = 'dmSearch';
+  s.placeholder = '🔍 ابحث باسم شخص أو بنص رسالة خاصة...';
+  s.value = dmQ;
+  s.oninput = () => { dmQ = s.value; clearTimeout(dmTimer); dmTimer = setTimeout(loadDms, 350); };
+  const box = el('div', '', out); box.id = 'dmList';
+  renderDmListOnly();
+  loadDms();
+}
+function renderDmListOnly() {
+  const box = $('dmList');
+  if (!box) return;
+  box.replaceChildren();
+  if (!dmData) { el('p', '...جاري التحميل', box); return; }
+  if (dmData.error) { el('p', dmData.error, box, 'warn'); return; }
+  if (!dmData.convos.length) { el('p', dmQ ? 'ما في محادثات مطابقة 🔍' : 'ما في محادثات خاصة بعد', box); return; }
+  for (const cv of dmData.convos) {
+    const c = el('div', '', box, 'card');
+    el('b', '💬 ' + cv.aName + ' ⇄ ' + cv.bName, c);
+    el('div', cv.messages.length + ' رسالة • آخر وحدة ' + (cv.lastAt ? new Date(cv.lastAt).toLocaleString('ar') : '-'), c);
+    const acts = el('div', '', c, 'rowbtns');
+    for (const [id, name] of [[cv.a, cv.aName], [cv.b, cv.bName]]) {
+      el('button', '🚫 بند ' + name, acts, 'danger').onclick = () => openBan(id, name);
+      el('button', '🔇 ميوت شات ' + name, acts, 'alt').onclick = () => askMute({ id, name }, 'chat');
+    }
+    el('button', '🗑️ حذف المحادثة', acts, 'danger').onclick = async () => {
+      if (!confirm('حذف كل هالمحادثة من الطرفين؟')) return;
+      try { await api('dm-delete', { a: cv.a, b: cv.b }); await loadDms(); } catch (e) { alert(e.message); }
+    };
+    const msgs = el('div', '', c, 'dmbox');
+    for (const m of cv.messages) {
+      const row = el('div', '', msgs, 'dmmsg' + (m.from === cv.a ? ' from-a' : ''));
+      el('b', (m.from === cv.a ? cv.aName : cv.bName) + ': ', row);
+      el('span', m.t, row);
+      el('small', new Date(m.at).toLocaleString('ar'), row);
+      el('button', '🗑️', row, 'alt').onclick = async () => {
+        if (!confirm('حذف هالرسالة من الطرفين؟')) return;
+        try { await api('dm-delete', { a: cv.a, b: cv.b, at: m.at, t: m.t }); await loadDms(); } catch (e) { alert(e.message); }
+      };
     }
   }
 }

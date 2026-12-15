@@ -19,13 +19,14 @@ const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من
 let news = [], words = [];
 const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
 let social = null; // الأصدقاء والرسائل الخاصة والحظر، بملف social.js (اختيارية)
+let bonus = null; // عشر ميزات إضافية: حالة، تفاعلات، تثبيت، بطء، ثيم الغرفة، ألعاب... بملف bonus.js (اختيارية)
 const extra = { reports: [] }; // بلاغات المستخدمين
 let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
 
 async function redis(cmd) {
-  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd) });
+  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error('database ' + r.status);
   return (await r.json()).result;
 }
@@ -53,6 +54,7 @@ async function load() {
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
   // غرف النسخة القديمة (بالأكواد) بتنتقل بنفس الاسم
   Object.entries(db.rooms || {}).forEach(([k, v]) => rooms.set(k, { ...v, password: v.password || '' }));
+  users.forEach(sanitizeUser);
 }
 
 let saveTimer = null, saving = Promise.resolve(true), lastSaved = '';
@@ -88,10 +90,16 @@ process.on('SIGINT', shutdown);
 const BAD = ['شرموط', 'شرموطه', 'شراميط', 'عرص', 'معرص', 'منيك', 'منيوك', 'متناك', 'انيكك', 'نيك', 'قحبه', 'قحاب', 'كس', 'كسمك', 'كسختك', 'زب', 'طيز', 'لوطي', 'ديوث', 'عاهره', 'fuck', 'fucker', 'bitch', 'whore', 'pussy', 'dick', 'sharmota'];
 const norm = s => String(s).normalize('NFKC').toLowerCase()
   .replace(/[\u061C\u064B-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
-  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/(.)\1{2,}/gu, '$1');
+  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[0134578]/g, c => ({ '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b' }[c])) // leetspeak مثل b1tch
+  .replace(/(.)\1{2,}/gu, '$1');
 function isBad(text) {
   const list = [...BAD, ...words].map(norm).filter(Boolean);
-  return norm(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).some(t => {
+  const nn = norm(text);
+  // الكلمة الطويلة ممسوكة حتى لو مفككة بحروف مباعدة أو فواصل: "ش ر م و ط" و "f.u.c.k"
+  const joined = nn.replace(/[^\p{L}\p{N}]/gu, '');
+  if (list.some(w => w.length >= 5 && joined.includes(w))) return true;
+  return nn.split(/[^\p{L}\p{N}]+/u).filter(Boolean).some(t => {
     const bare = t.replace(/^(و)?(يا|ال)?/, '');
     // الكلمات الطويلة بتنمسك حتى لو ملزوقة بغيرها، والقصيرة بس إذا لحالها
     return list.some(w => t === w || bare === w || (w.length >= 5 && t.includes(w)));
@@ -250,9 +258,10 @@ const muteValue = (k, room, kind) => {
 const isMuted = (k, room, kind) => !!muteValue(k, room, kind);
 const person = k => {
   const u = users.get(k), room = online.get(k)?.room;
-  if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false };
+  if (!u) return { id: k, name: 'مستخدم', av: 0, admin: false, fx: '', owner: false, voiceMuted: false, chatMuted: false, mood: '', status: '', dnd: false };
   return { id: k, name: u.name, av: u.av || 0, admin: !!u.admin, fx: u.fx || '', owner: rooms.get(room)?.owner === k,
-    voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat'), voiceOff: !!off.voice && !u.admin };
+    voiceMuted: isMuted(k, room, 'voice'), chatMuted: isMuted(k, room, 'chat'), voiceOff: !!off.voice && !u.admin,
+    mood: u.status?.e || '', status: u.status?.t || '', dnd: !!u.dnd };
 };
 const music = new Map(); // room -> الأغنية الشغالة
 const musicOf = room => { const m = music.get(room); return m ? { ...m, elapsed: Math.floor((Date.now() - m.startedAt) / 1000) } : null; };
@@ -281,6 +290,7 @@ function sweep() { // بيشيل الباند والميوت لما تخلص م�
     if (r.kicked) for (const [k, t] of Object.entries(r.kicked)) if (Date.now() - t >= 300000) delete r.kicked[k];
   });
   tokens.forEach((v, t) => { const k = tokenKey(v); if (!k || !users.has(k)) tokens.delete(t); });
+  adminSessions.forEach((v, s) => { if (Date.now() - v.seen > ADMIN_IDLE || Date.now() - v.at > ADMIN_MAX) adminSessions.delete(s); });
 }
 setInterval(sweep, 3000);
 function refresh(k) { // يوصّل التغيير لكل اللي بالغرفة
@@ -316,15 +326,39 @@ const SHOP = {
   fire: { name: 'لهب الجحيم', price: 200 },
   ice: { name: 'صقيع الكريستال', price: 250 },
   gold: { name: 'ذهب ملكي', price: 300 },
+  snow: { name: 'ثلج متساقط', price: 320 },
+  bubbles: { name: 'فقاعات حالمة', price: 350 },
+  hearts: { name: 'قلوب متوهجة', price: 380 },
   neon: { name: 'سايبر بانك', price: 400 },
+  matrix: { name: 'مطر الماتريكس', price: 450 },
   lightning: { name: 'عاصفة البرق', price: 480 },
+  candy: { name: 'كونفيتي الحلوى', price: 520 },
   royal: { name: 'تاج الأرجوان', price: 550 },
   sakura: { name: 'بتلات الساكورا', price: 600 },
+  moon: { name: 'قمر ونجوم', price: 650 },
   galaxy: { name: 'سديم المجرة', price: 700 },
+  aurora: { name: 'شفق قطبي', price: 750 },
+  ocean: { name: 'أمواج المحيط', price: 780 },
   shadow: { name: 'عاصفة الظلام', price: 850 },
+  lava: { name: 'حمم بركانية', price: 950 },
   dragon: { name: 'التنين الأسطوري', price: 1000 },
+  diamond: { name: 'ألماس قوس قزح', price: 1150 },
+  nebula: { name: 'سديم ملون', price: 1250 },
   phoenix: { name: 'أجنحة العنقاء', price: 1300 },
+  blackhole: { name: 'ثقب أسود', price: 1600 },
 };
+// تنظيف بيانات قديمة/معطوبة عند التحميل: قطع سالبة أو NaN، تأثيرات مش بالمتجر، قوائم مش مصفوفات
+function sanitizeUser(u) {
+  for (const f of ['coins', 'xp', 'msgs']) u[f] = Number.isFinite(u[f]) && u[f] > 0 ? Math.floor(u[f]) : 0;
+  u.owned = [...new Set((Array.isArray(u.owned) ? u.owned : []).filter(id => typeof id === 'string' && Object.hasOwn(SHOP, id)))];
+  if (!u.owned.includes(u.fx)) u.fx = '';
+  for (const f of ['friends', 'requests', 'blocked']) u[f] = Array.isArray(u[f]) ? u[f].filter(x => typeof x === 'string') : [];
+  u.clog = (Array.isArray(u.clog) ? u.clog : []).filter(c => c && Number.isFinite(c.n)).slice(0, 15);
+  if (!u.dms || typeof u.dms !== 'object' || Array.isArray(u.dms)) u.dms = {};
+  if (!u.unread || typeof u.unread !== 'object' || Array.isArray(u.unread)) u.unread = {};
+  if (!u.privacy || typeof u.privacy !== 'object' || Array.isArray(u.privacy)) u.privacy = {};
+  if (u.status && (typeof u.status !== 'object' || Array.isArray(u.status))) delete u.status;
+}
 const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP });
 // كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
 setInterval(() => {
@@ -356,7 +390,20 @@ function renameUser(from, name, note) {
     if (r.owner === from) r.owner = to;
     if (r.muted && Object.hasOwn(r.muted, from)) { r.muted[to] = r.muted[from]; delete r.muted[from]; }
     if (r.kicked && Object.hasOwn(r.kicked, from)) { r.kicked[to] = r.kicked[from]; delete r.kicked[from]; }
+    if (Array.isArray(r.private)) r.private = r.private.map(x => x === from ? to : x);
   });
+  // البيانات الاجتماعية بترتبط بمفتاح الحساب: الأصدقاء، الطلبات، الحظر، الرسائل الخاصة والبلاغات لازم تترحل كمان
+  users.forEach((w, wk) => {
+    for (const f of ['friends', 'requests', 'blocked'])
+      if (Array.isArray(w[f])) w[f] = [...new Set(w[f].map(x => x === from ? to : x))].filter(x => x !== wk);
+    if (w.dms && Object.hasOwn(w.dms, from)) {
+      const convo = w.dms[from];
+      delete w.dms[from];
+      w.dms[to] = [...(w.dms[to] || []), ...(Array.isArray(convo) ? convo : [])].sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-60);
+    }
+    if (w.unread && Object.hasOwn(w.unread, from)) { w.unread[to] = (w.unread[to] || 0) + (w.unread[from] || 0); delete w.unread[from]; }
+  });
+  extra.reports.forEach(r => { if (r.from === from) r.from = to; if (r.target === from) r.target = to; });
 }
 function renameRoom(from, to) {
   if (!rooms.has(from)) return 'الغرفة غير موجودة';
@@ -371,13 +418,13 @@ function renameRoom(from, to) {
 async function findSong(q) {
   const link = q.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/);
   if (link) {
-    const info = await fetch('https://www.youtube.com/oembed?format=json&url=https://youtu.be/' + link[1]).then(r => r.json()).catch(() => ({}));
+    const info = await fetch('https://www.youtube.com/oembed?format=json&url=https://youtu.be/' + link[1], { signal: AbortSignal.timeout(8000) }).then(r => r.json()).catch(() => ({}));
     return { id: link[1], title: info.title || 'رابط يوتيوب' };
   }
   if (!YOUTUBE_API_KEY) return { error: 'البحث بالاسم مش مفعّل، الصق رابط يوتيوب' };
   const url = 'https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '1', q, key: YOUTUBE_API_KEY });
-  const r = await fetch(url);
-  if (!r.ok) return { error: 'البحث مش شغال هلأ، الصق رابط يوتيوب' };
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!r?.ok) return { error: 'البحث مش شغال هلأ، الصق رابط يوتيوب' };
   const item = (await r.json()).items?.[0];
   if (!item) return { error: 'ما لقيت الأغنية' };
   const marks = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' };
@@ -461,17 +508,29 @@ async function handle(req, res) {
       if (new URL(req.headers.origin).host !== req.headers.host) return fail(res, 'طلب غير مصرّح به', 403);
     } catch { return fail(res, 'طلب غير مصرّح به', 403); }
   }
+  if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') return fail(res, 'طلب غير مصرّح به', 403);
 
   if (route === 'GET /api/avatar') {
-    const data = users.get(url.searchParams.get('id'))?.avatar;
+    const data = users.get(String(url.searchParams.get('id') || '').slice(0, 40))?.avatar;
     if (!data || !data.includes(',')) return fail(res, 'ما في صورة', 404);
-    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
     return res.end(Buffer.from(data.split(',')[1], 'base64'));
   }
 
   if (route === 'GET /extras.js') { // واجهة الميزات الإضافية وأزرار الغرفة
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
     return res.end(fs.readFileSync(path.join(__dirname, 'extras-client.js')));
+  }
+
+  if (route === 'GET /extras-fx.js') { // تأثيرات كانفس إضافية للمتجر (ملف extras-fx.js مستقل)
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'extras-fx.js')));
+  }
+
+  if (route === 'GET /bonus.js') {
+    if (!bonus) return fail(res, 'غير موجود', 404);
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(bonus.script);
   }
 
   if (route === 'GET /social.js') {
@@ -546,15 +605,36 @@ async function handle(req, res) {
     if (route === 'GET /api/admin/data') {
       return send(res, 200, {
         permanent: !!RURL, hasQuiz: !!quiz, backup: backup?.status || null, off, news, secLog, totp: !!TOTP_SECRET, weak: ADMIN_PASSWORD.length < 12, sessions: adminSessions.size, words: words.map(w => ({ id: w, name: w })),
-        rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k) })),
-        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
+        rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k), recent: (history.get(name) || []).slice(-15).map(m => ({ name: m.name, text: m.image ? '[صورة]' : m.text, at: m.at })) })),
+        users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null, dmPeers: Object.keys(u.dms || {}).length, dmMsgs: Object.values(u.dms || {}).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0) })),
         reports: extra.reports,
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
+    if (route === 'GET /api/admin/dms') { // المحادثات الخاصة كلها للإشراف، مع بحث بالاسم أو النص
+      const q = norm(url.searchParams.get('q') || '').slice(0, 80);
+      const only = String(url.searchParams.get('u') || '').slice(0, 40);
+      const convos = [], seen = new Set();
+      for (const [a, u] of users) {
+        if (!u.dms || typeof u.dms !== 'object') continue;
+        for (const b of Object.keys(u.dms)) {
+          const pair = [a, b].sort(), pk = pair.join('|');
+          if (seen.has(pk)) continue;
+          seen.add(pk);
+          if (only && pair[0] !== only && pair[1] !== only) continue;
+          const list = Array.isArray(u.dms[b]) ? u.dms[b] : [];
+          const messages = list.map(m => ({ from: m.f ? a : b, to: m.f ? b : a, t: m.t, at: m.at }));
+          const aName = users.get(pair[0])?.name || pair[0], bName = users.get(pair[1])?.name || pair[1];
+          if (q && !norm(aName + ' ' + bName + ' ' + messages.map(m => m.t).join(' ')).includes(q)) continue;
+          convos.push({ a: pair[0], b: pair[1], aName, bName, messages, lastAt: messages.length ? messages[messages.length - 1].at : 0 });
+        }
+      }
+      convos.sort((x, y) => y.lastAt - x.lastAt);
+      return send(res, 200, { convos: convos.slice(0, 100) });
+    }
     if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
     const body = await readBody(req, 8000);
-    const user = users.get(body.id);
+    const user = users.get(body.id || body.a);
     if (route === 'POST /api/admin/logout') { adminSessions.delete(sid); return send(res, 200, {}); }
     if (route === 'POST /api/admin/logout-all') { adminSessions.clear(); logSec('🚪 طلّع كل جلسات المشرف', ip); return send(res, 200, {}); }
     if (route !== 'POST /api/admin/reply') logSec('🛡️ ' + url.pathname.slice(11), ip, user?.name || body.name || body.word || '');
@@ -634,6 +714,22 @@ async function handle(req, res) {
       history.delete(body.name);
       music.delete(body.name);
       sendRooms();
+    } else if (route === 'POST /api/admin/dm-delete') { // حذف رسالة خاصة (من نسختي الطرفين) أو المحادثة كلها إذا ما انبعت at
+      const a = String(body.a || '').slice(0, 40), b = String(body.b || '').slice(0, 40);
+      if (!a || !b || a === b) return fail(res, 'محادثة غير صالحة');
+      const dropOne = (owner, peer) => {
+        const u = users.get(owner); if (!u?.dms?.[peer]) return;
+        if (body.at == null) { delete u.dms[peer]; return; }
+        const list = u.dms[peer], i = list.findIndex(m => m.at === body.at && (body.t == null || m.t === body.t));
+        if (i >= 0) list.splice(i, 1);
+        if (!list.length) delete u.dms[peer];
+      };
+      dropOne(a, b); dropOne(b, a);
+      for (const [owner, peer] of [[a, b], [b, a]]) { // تنقيص تقريبي لعداد غير المقروء عند المستلم
+        const u = users.get(owner);
+        if (u?.unread?.[peer] > 0 && body.at != null) u.unread[peer]--;
+      }
+      persist();
     } else if (route === 'POST /api/admin/reply') {
       const text = clean(body.text, 500);
       if (!tickets.has(body.id) || !text) return fail(res, 'رد غير صالح');
@@ -690,6 +786,8 @@ async function handle(req, res) {
 
   if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
+  if (user.ban && (route === 'GET /api/extras' || route === 'GET /api/poll' || route === 'GET /api/bonus/me')) return fail(res, 'حسابك مبند', 403);
+  if (req.method === 'GET' && bonus && await bonus.get(route, key, user, res)) return;
   if (req.method === 'GET' && await extras(route, key, user, {}, res)) return;
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
   const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' ? 450000 : 64000);
@@ -718,6 +816,7 @@ async function handle(req, res) {
     return send(res, 200, { ticket });
   }
   if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
+  if (bonus && url.pathname.startsWith('/api/bonus/')) return bonus.route(res, route, key, body, user);
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -810,12 +909,16 @@ async function handle(req, res) {
     const text = clean(body.text, 1000), image = String(body.image || '');
     if (!c.room || (!text && !image)) return send(res, 200, {});
     if (isMuted(key, c.room, 'chat')) return fail(res, 'إنت ممنوع من الكتابة', 403);
+    const sRoom = rooms.get(c.room);
+    if (sRoom?.slow && sRoom.owner !== key && !user.admin && c.lastChat && Date.now() - c.lastChat < sRoom.slow * 1000)
+      return fail(res, '⏳ الوضع البطيء شغال: استنى ' + Math.ceil((sRoom.slow * 1000 - (Date.now() - c.lastChat)) / 1000) + ' ثانية', 429);
     if (off.chat && !user.admin) return fail(res, OFF_MSG, 403);
     if (image && off.images) return fail(res, OFF_MSG, 403);
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, at: Date.now() };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', mood: user.status?.e || '', text, image: image || undefined, at: Date.now() };
+    c.lastChat = Date.now();
     if (text) { user.msgs = (user.msgs || 0) + 1; user.xp = (user.xp || 0) + 2; } // مستوى الشخص بيزيد مع النشاط
     const past = [...(history.get(c.room) || []), msg].slice(-50);
     let images = 0;
@@ -850,6 +953,7 @@ async function handle(req, res) {
     if (limited('call' + key, 6)) return fail(res, 'على مهلك شوي', 429);
     const targetConn = online.get(to);
     if (to === key || !targetConn?.res || targetConn.res.writableEnded) return fail(res, 'مش متصل هلأ');
+    if (users.get(to)?.dnd) return fail(res, 'عنده وضع عدم الإزعاج 🌙', 403);
     if (social && !social.canCall(key, to)) return fail(res, 'ما بتقدر تتصل فيه', 403); // حظر أو خصوصية
     if (rings.has(key) || rings.has(to) || [...rings.values()].some(r => r.from === key || r.from === to)) return fail(res, 'في مكالمة عم ترن');
     rings.set(to, { from: key, timer: setTimeout(() => endRing(to, 'ما رد'), 30000) });
@@ -911,7 +1015,9 @@ function enterRoom(key, room) {
   const ice = [{ urls: 'stun:stun.l.google.com:19302' }];
   if (TURN_URL) ice.push({ urls: TURN_URL, username: TURN_USER, credential: TURN_PASS });
   const others = inRoom(room).filter(k => k !== key);
-  push(key, { type: 'room', room, private: !!rooms.get(room)?.private, ice, me: person(key), members: others.map(person), history: history.get(room) || [] });
+  const rInfo = rooms.get(room);
+  push(key, { type: 'room', room, private: !!rInfo?.private, theme: rInfo?.theme || '', ice, me: person(key), members: others.map(person), history: history.get(room) || [] });
+  if (rInfo?.welcome) push(key, { type: 'note', text: '👋 ' + rInfo.welcome });
   push(key, flags(key));
   push(key, { type: 'music', music: musicOf(room) });
   quiz?.enter(key, room);
@@ -925,12 +1031,16 @@ try {
 
 const levelOf = xp => { let lv = 1; while ((xp || 0) >= 25 * lv * lv) lv++; return lv; };
 try {
-  social = require('./social.js')({ users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf });
+  social = require('./social.js')({ users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf, unblock });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('social.js:', e.message); }
+
+try {
+  bonus = require('./bonus.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, clean, isBad, punish, isMuted, person, sendOnline, levelOf });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('bonus.js:', e.message); }
 
 let extras = async () => false; // ميزات إضافية: مكافأة يومية + المتصدرين + نرد (ملف extras.js، اختياري)
 try {
-  extras = require('./extras.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, isMuted });
+  extras = require('./extras.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, isMuted, isBad, punish, clean, keyOf, person });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('extras.js:', e.message); }
 
 try {

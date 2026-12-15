@@ -208,6 +208,13 @@
   body.light .shopCard { background: #f8fafc; border-color: #d0d5dd; }
   body.light .shopCard small { color: #344054; }
   #shopMsg { color: #fda29b; min-height: 1.4em; margin: 6px 0; }
+  .shopTools { display: flex; gap: 6px; margin: 8px 0 2px; }
+  .shopTools input { flex: 1; min-width: 0; }
+  .shopTools select { padding: 8px 6px; }
+  .shopCard { animation: cardIn .3s ease both; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  .shopCard .tier { font-size: 11px; color: #f0abfc; }
+  body.light .shopTools select { background: #eaecf0; color: #101828; }
   .ts { color: #98a2b3; font-size: 11px; margin-inline-start: 6px; }
   #connBadge { color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #283446; }
   body.light #connBadge { background: #eaecf0; color: #101828; }
@@ -263,8 +270,14 @@
       <div class="shopTop"><h3>🛒 متجر التأثيرات</h3><span class="coinPill">🪙 <b id="coins">0</b></span><button id="shopClose" class="alt">✖</button></div>
       <div id="shopPreview"><div id="shopPrevAv"></div><span id="shopPrevName"></span><span id="shopPrevLabel"></span></div>
       <div id="shopMsg"></div>
+      <div class="shopTools">
+        <input id="shopSearch" placeholder="🔍 دور على تأثير..." maxlength="30">
+        <select id="shopFilter"><option value="all">الكل</option><option value="owned">اللي أملكها</option><option value="afford">أقدر عليها</option><option value="equipped">المفعّل</option></select>
+        <select id="shopSort"><option value="price">الأرخص</option><option value="expensive">الأغلى</option><option value="name">الاسم</option></select>
+      </div>
+      <div><small id="shopCount"></small></div>
     </div>
-    <small>بتاخد قطعة ذهبية كل دقيقة وإنت متصل. اضغط على أي تأثير لتجرّبه فوق.</small>
+    <small>بتاخد قطعة ذهبية كل دقيقة وإنت متصل. اضغط على أي تأثير لتجرّبه فوق. ✨ 25 تأثير متحرّك بالكانفس</small>
     <div id="shopList"></div>
   </dialog>
   <dialog id="announce">
@@ -641,6 +654,7 @@ function chatLine(m) {
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   const p = el('p', '', box, m.id === me.id ? 'me' : '');
   if (m.av) { const i = el('img', '', p, 'mini'); i.src = avatarUrl(m.id, m.av); }
+  if (m.mood) el('span', m.mood + ' ', p);
   fxEl('b', m.name, p, m.fx);
   el('b', ': ', p);
   el('span', m.text, p);
@@ -1456,7 +1470,7 @@ const voiceBlocked = () => voiceMuted || (off.voice && !mine.admin);
 async function shopAct(path, item) {
   try { await api(path, { item }); $('shopMsg').textContent = ''; } catch (e) { $('shopMsg').textContent = e.message; }
 }
-let shopKey = '', shopTry = null;
+let shopKey = '', shopTry = null, shopQ = '', shopFilter = 'all', shopSort = 'price';
 function tryOn(id) {
   shopTry = id;
   const it = wallet.shop[id];
@@ -1470,7 +1484,7 @@ function renderShop() {
   $('shopBtn').textContent = '🛒 ' + (wallet.coins || 0);
   if (!$('shop').open) return;
   const affordable = Object.values(wallet.shop).filter(it => it.price <= wallet.coins).length;
-  const key = [wallet.fx, wallet.owned.join(), affordable, me?.name].join('|');
+  const key = [wallet.fx, wallet.owned.join(), affordable, me?.name, shopQ, shopFilter, shopSort].join('|');
   if (key === shopKey) return; // ما منعيد رسم المتجر إلا إذا تغير شي
   shopKey = key;
   const av = $('shopPrevAv');
@@ -1480,21 +1494,36 @@ function renderShop() {
   tryOn(shopTry ?? wallet.fx);
   $('shopList').querySelectorAll('.fx-badge').forEach(dropFx);
   $('shopList').replaceChildren();
-  for (const [id, it] of Object.entries(wallet.shop)) {
+  let entries = Object.entries(wallet.shop).filter(([id, it]) => {
+    if (shopQ && !it.name.toLowerCase().includes(shopQ.trim().toLowerCase())) return false;
+    if (shopFilter === 'owned' && !wallet.owned.includes(id)) return false;
+    if (shopFilter === 'afford' && it.price > wallet.coins) return false;
+    if (shopFilter === 'equipped' && wallet.fx !== id) return false;
+    return true;
+  });
+  entries.sort((a, b) => shopSort === 'expensive' ? b[1].price - a[1].price : shopSort === 'name' ? a[1].name.localeCompare(b[1].name, 'ar') : a[1].price - b[1].price);
+  $('shopCount').textContent = 'عرض ' + entries.length + ' من ' + Object.keys(wallet.shop).length + ' تأثير • تملك ' + wallet.owned.length;
+  if (!entries.length) el('p', 'ما في تأثيرات مطابقة 🔍', $('shopList'));
+  entries.forEach(([id, it], idx) => {
     const owned = wallet.owned.includes(id), on = wallet.fx === id;
     const card = el('div', '', $('shopList'), on ? 'shopCard on' : 'shopCard');
+    card.style.animationDelay = (idx * 35) + 'ms';
     const stage = el('div', '', card, 'stage');
     stage.onclick = () => { tryOn(id); $('shop').scrollTo({ top: 0, behavior: 'smooth' }); };
     fxEl('span', me?.name || 'اسمك', stage, id);
-    el('small', it.name, card);
+    const tier = it.price >= 1000 ? '🏆 أسطوري' : it.price >= 600 ? '💎 فاخر' : it.price >= 300 ? '✨ مميز' : '🔹 كلاسيك';
+    el('small', it.name + ' • ' + tier, card);
     const b = el('button', owned ? (on ? '✓ مفعّل (شيله)' : 'فعّله') : '🪙 ' + it.price + ' اشتري', card, owned ? 'alt' : it.price > wallet.coins ? 'poor' : '');
     b.onclick = () => {
       if (!owned && it.price <= wallet.coins && !confirm('تشتري "' + it.name + '" بـ ' + it.price + ' قطعة؟')) return;
       shopTry = null;
       return owned ? shopAct('/api/equip', on ? '' : id) : shopAct('/api/buy', id);
     };
-  }
+  });
 }
+$('shopSearch').oninput = e => { shopQ = e.target.value; shopKey = ''; renderShop(); };
+$('shopFilter').onchange = e => { shopFilter = e.target.value; shopKey = ''; renderShop(); };
+$('shopSort').onchange = e => { shopSort = e.target.value; shopKey = ''; renderShop(); };
 $('shopBtn').onclick = () => { shopKey = ''; shopTry = null; $('shopMsg').textContent = ''; $('shop').showModal(); renderShop(); $('shop').scrollTop = 0; };
 $('shopClose').onclick = () => $('shop').close();
 $('shop').onclose = () => { // منوقف الأنيميشن لما يتسكر المتجر
@@ -1620,6 +1649,7 @@ async function handle(m) {
     if (me && changed) applyFx($('myName'), me.name, wallet.fx);
     renderShop();
   }
+  else if (m.type === 'note') toast(m.text);
   else if (m.type === 'banned') banned(m.ban);
   else if (m.type === 'logout') signOut(m.note || 'المشرف غيّر كلمة سرك، ادخل من جديد');
   window.plugins?.[m.type]?.(m); // الإضافات (مثل تحدي السرعة)
@@ -1676,7 +1706,8 @@ function showPeople() {
     else el('div', name[0], avWrap, 'avatar');
     const label = el('span', (p.owner ? '👑 ' : '') + (p.admin ? '🛡️ ' : ''), row);
     fxEl('span', name, label, p.fx);
-    label.append((silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : ''));
+    label.append((silenced.has(id) ? ' 🔇' : '') + (p.chatMuted ? ' 🚫💬' : '') + (p.dnd ? ' 🌙' : '') + (p.mood ? ' ' + p.mood : ''));
+    if (p.status) el('small', '💬 ' + p.status, row);
     if (id === me.id) continue;
     const vol = el('input', '', row);
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05;
@@ -1956,7 +1987,9 @@ function showOnline(list) {
     const b = el('button', '', $('online'), 'item');
     const who = el('span', p.admin ? '🛡️ ' : '', b);
     fxEl('span', p.name, who, p.fx);
-    el('span', '📞 اتصل', b);
+    if (p.mood) who.append(' ' + p.mood);
+    if (p.status) el('small', '💬 ' + p.status, who);
+    el('span', p.dnd ? '🌙 عدم إزعاج' : '📞 اتصل', b);
     b.onclick = () => { unlockAudio(); act('/api/call', { target: p.id }); };
   }
 }
@@ -2110,8 +2143,10 @@ function resume() {
 }
 resume();
 </script>
+<script src="/extras-fx.js"></script>
 <script src="/challenge.js"></script>
 <script src="/social.js"></script>
+<script src="/bonus.js"></script>
 <script src="/extras.js"></script>
 </body>
 </html>

@@ -37,7 +37,7 @@ module.exports = ({ users, online, rooms, history, push, inRoom, persist, wallet
     return QUESTS.map(q => ({ ...q, now: Math.min(q.goal, q.id === 'msgs' ? (u.msgs || 0) - u.q.m0 : u.q[q.id]), done: u.q.done.includes(q.id) }));
   };
   const say = (room, key, user, text) => {
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, at: Date.now() };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', mood: user.status?.e || '', text, at: Date.now() };
     history.set(room, [...(history.get(room) || []), msg].slice(-50));
     inRoom(room).forEach(k => push(k, msg));
   };
