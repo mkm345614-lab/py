@@ -48,6 +48,7 @@
   <button data-tab="tickets">🛠️ الدعم</button>
   <button data-tab="news">📢 الأخبار</button>
   <button data-tab="features">⚙️ الخاصيات</button>
+  <button data-tab="reports">🚩 البلاغات</button>
   <button data-tab="words">🚫 الكلمات الممنوعة</button>
   <button data-tab="security">🛡️ الأمان</button>
 </nav>
@@ -119,6 +120,7 @@ async function load() {
       '🟢 ' + onlineCount + ' متصل',
       '🚪 ' + data.rooms.length + ' غرفة',
       '🛠️ ' + data.tickets.length + ' تذكرة',
+      '🚩 ' + (data.reports || []).length + ' بلاغ',
       ...(data.backup ? [data.backup.error ? '❌ الحفظ: ' + data.backup.error : '💾 آخر حفظ: ' + (data.backup.at ? new Date(data.backup.at).toLocaleTimeString('ar') : 'لسا') + (data.backup.remote ? ' (Upstash)' : ' (على السيرفر بس)')] : []),
     ]) el('span', txt, $('stats'));
     $('err').textContent = [!data.permanent && '⚠️ البيانات مؤقتة: بتنمسح لما السيرفر يعيد التشغيل. ضيف قاعدة بيانات Upstash.', data.weak && '⚠️ كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر.'].filter(Boolean).join(' ');
@@ -207,6 +209,13 @@ function render() {
     } else if (tab === 'news') {
       el('div', item.text, c);
       el('button', 'حذف', c, 'danger').onclick = () => run('news-delete', { id: item.id });
+    } else if (tab === 'reports') {
+      el('b', '🚩 ' + item.fromName + ' ← بلّغ عن: ' + item.targetName, c);
+      el('div', 'السبب: ' + item.reason, c);
+      if (item.context) el('div', 'السياق: ' + item.context, c);
+      el('small', new Date(item.at).toLocaleString('ar'), c);
+      el('div', '', c);
+      el('button', 'تم / حذف', c, 'alt').onclick = () => run('report-delete', { id: item.id });
     } else if (tab === 'words') {
       el('b', item.name, c);
       el('button', 'حذف', c, 'danger').onclick = () => run('word', { word: item.id, remove: true });

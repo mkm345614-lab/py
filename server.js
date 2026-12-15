@@ -18,13 +18,14 @@ const users = new Map(), rooms = new Map(), tickets = new Map(), tokens = new Ma
 const blockedDevices = new Map(), blockedIps = new Map(); // ممنوعين من حساب جديد
 let news = [], words = [];
 const FEATURES = ['register', 'rooms', 'music', 'images', 'screen', 'calls', 'chat', 'voice', 'quiz'];
-let ready = false; // ما منقبل طلبات API إلا بعد ما تتحمّل البيانات
+let social = null; // الأصدقاء والرسائل الخاصة والحظر، بملف social.js (اختيارية)
+const extra = { reports: [] }; // بلاغات المستخدمين
 let quiz = null; // ميزة تحدي السرعة، بملف challenge.js (اختيارية)
 let off = {}; // الخاصيات اللي المشرف مطفيها
 const OFF_MSG = 'هالخاصية مطفية مؤقتاً من المشرف';
 
 async function redis(cmd) {
-  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(+process.env.REDIS_TIMEOUT_MS || 10000) }); // مهلة: ما يعلّق التشغيل
+  const r = await fetch(RURL, { method: 'POST', headers: { Authorization: 'Bearer ' + RTOKEN }, body: JSON.stringify(cmd) });
   if (!r.ok) throw new Error('database ' + r.status);
   return (await r.json()).result;
 }
@@ -47,6 +48,7 @@ async function load() {
   words = db.words || [];
   off = db.off || {};
   secLog = db.secLog || [];
+  extra.reports = db.extra?.reports || [];
   for (const [map, obj] of [[blockedDevices, db.blockedDevices], [blockedIps, db.blockedIps]])
     Object.entries(obj || {}).forEach(([k, v]) => map.set(k, v));
   // غرف النسخة القديمة (بالأكواد) بتنتقل بنفس الاسم
@@ -56,12 +58,11 @@ async function load() {
 let saveTimer = null, saving = Promise.resolve(true), lastSaved = '';
 let backup = null; // الحفظ التلقائي، بملف backup.js
 function flush() { // بترجّع true إذا البيانات محفوظة
-  if (!ready) return Promise.resolve(false); // ما منحفظ قبل ما نقرأ القديم، عشان ما نمسحه
   clearTimeout(saveTimer);
   saveTimer = null;
   const data = JSON.stringify({
     users: Object.fromEntries(users), rooms: Object.fromEntries([...rooms].filter(([, r]) => !r.private)),
-    tickets: Object.fromEntries(tickets), tokens: Object.fromEntries(tokens), news, words, off, secLog,
+    tickets: Object.fromEntries(tickets), tokens: Object.fromEntries(tokens), news, words, off, secLog, extra,
     blockedDevices: Object.fromEntries(blockedDevices), blockedIps: Object.fromEntries(blockedIps),
   });
   saving = saving
@@ -453,9 +454,7 @@ async function handle(req, res) {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', csp("'none'"));
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-  if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(ready ? 'ok' : 'loading'); }
   if (url.pathname.startsWith('/api/') && limited('ip' + ip, 1500)) return fail(res, 'طلبات كثيرة، استنى دقيقة', 429);
-  if (!ready && url.pathname.startsWith('/api/')) return fail(res, 'السيرفر عم يحمّل البيانات، جرّب بعد ثواني', 503);
 
   if (req.method === 'POST' && req.headers.origin && req.headers.host) {
     try {
@@ -468,6 +467,17 @@ async function handle(req, res) {
     if (!data || !data.includes(',')) return fail(res, 'ما في صورة', 404);
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
     return res.end(Buffer.from(data.split(',')[1], 'base64'));
+  }
+
+  if (route === 'GET /extras.js') { // واجهة الميزات الإضافية وأزرار الغرفة
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'extras-client.js')));
+  }
+
+  if (route === 'GET /social.js') {
+    if (!social) return fail(res, 'غير موجود', 404);
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return res.end(social.script);
   }
 
   if (route === 'GET /challenge.js') {
@@ -499,6 +509,7 @@ async function handle(req, res) {
     push(key, { type: 'features', off });
     push(key, wallet(users.get(key)));
     if (c.room) enterRoom(key, c.room); else push(key, { type: 'lobby' });
+    social?.connect(key);
     sendOnline();
     req.on('close', () => {
       if (c.res !== res) return;
@@ -537,6 +548,7 @@ async function handle(req, res) {
         permanent: !!RURL, hasQuiz: !!quiz, backup: backup?.status || null, off, news, secLog, totp: !!TOTP_SECRET, weak: ADMIN_PASSWORD.length < 12, sessions: adminSessions.size, words: words.map(w => ({ id: w, name: w })),
         rooms: [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, song: music.get(name)?.title || null, password: r.password, owner: users.get(r.owner)?.name || null, online: inRoom(name).map(k => users.get(k)?.name || k) })),
         users: [...users].map(([id, u]) => ({ id, name: u.name, ban: u.ban || null, muteChat: active(u.muteChat), muteVoice: active(u.muteVoice), admin: !!u.admin, coins: u.coins || 0, fx: u.fx || '', hasAvatar: !!u.avatar, online: online.has(id), room: online.get(id)?.room || null })),
+        reports: extra.reports,
         tickets: [...tickets].map(([id, messages]) => ({ id, name: users.get(id)?.name || id, messages })),
       });
     }
@@ -602,6 +614,9 @@ async function handle(req, res) {
       news = [{ id: crypto.randomUUID(), kind, text, at: Date.now() }, ...news].slice(0, 30);
       sendNews();
       online.forEach((_, k) => push(k, { type: 'alert', text }));
+    } else if (route === 'POST /api/admin/report-delete') {
+      extra.reports = extra.reports.filter(r => r.id !== body.id);
+      persist();
     } else if (route === 'POST /api/admin/news-delete') {
       news = news.filter(n => n.id !== body.id);
       sendNews();
@@ -645,7 +660,7 @@ async function handle(req, res) {
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       if (users.size >= 5000) return fail(res, 'وصلنا الحد الأقصى للحسابات', 403);
       if (isBlocked('reg' + ip, REG_PER_HOUR, 3600000)) return fail(res, 'عملت حسابات كثيرة، استنى ساعة', 429);
-      const user = { name, device, ip };
+      const user = { name, device, ip, createdAt: Date.now() };
       await setPassword(user, password);
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       hit('reg' + ip, 3600000);
@@ -675,6 +690,7 @@ async function handle(req, res) {
 
   if (route === 'GET /api/me') return send(res, 200, { id: key, name: user.name, av: user.av || 0, ban: user.ban || null });
   if (route === 'GET /api/support') return send(res, 200, { messages: tickets.get(key) || [] });
+  if (req.method === 'GET' && await extras(route, key, user, {}, res)) return;
   if (req.method !== 'POST') return fail(res, 'غير موجود', 404);
   const body = await readBody(req, route === 'POST /api/chat' || route === 'POST /api/avatar' ? 450000 : 64000);
 
@@ -701,6 +717,7 @@ async function handle(req, res) {
     tickets1.set(sha(ticket), { token: sha(token), exp: Date.now() + 30000 });
     return send(res, 200, { ticket });
   }
+  if (await extras(route, key, user, body, res)) return; // الميزات الإضافية (extras.js)
   if (route === 'POST /api/change-password') {
     if (limited('pw' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     const cur = String(body.current ?? ''), next = String(body.next ?? '');
@@ -799,6 +816,7 @@ async function handle(req, res) {
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
     const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', text, image: image || undefined, at: Date.now() };
+    if (text) { user.msgs = (user.msgs || 0) + 1; user.xp = (user.xp || 0) + 2; } // مستوى الشخص بيزيد مع النشاط
     const past = [...(history.get(c.room) || []), msg].slice(-50);
     let images = 0;
     for (let i = past.length - 1; i >= 0; i--) if (past[i].image && ++images > 8) past.splice(i, 1);
@@ -832,6 +850,7 @@ async function handle(req, res) {
     if (limited('call' + key, 6)) return fail(res, 'على مهلك شوي', 429);
     const targetConn = online.get(to);
     if (to === key || !targetConn?.res || targetConn.res.writableEnded) return fail(res, 'مش متصل هلأ');
+    if (social && !social.canCall(key, to)) return fail(res, 'ما بتقدر تتصل فيه', 403); // حظر أو خصوصية
     if (rings.has(key) || rings.has(to) || [...rings.values()].some(r => r.from === key || r.from === to)) return fail(res, 'في مكالمة عم ترن');
     rings.set(to, { from: key, timer: setTimeout(() => endRing(to, 'ما رد'), 30000) });
     push(to, { type: 'ring', who: person(key) });
@@ -883,6 +902,7 @@ async function handle(req, res) {
     return send(res, 200, {});
   }
   if (quiz && url.pathname.startsWith('/api/quiz/')) return quiz.route(res, route, key, body);
+  if (social && url.pathname.startsWith('/api/social/')) return social.route(res, route, key, body, user);
   fail(res, 'غير موجود', 404);
 }
 
@@ -903,32 +923,33 @@ try {
   quiz = require('./challenge.js')({ users, online, push, inRoom, limited, send, fail, persist, wallet, isOff: () => !!off.quiz });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('challenge.js:', e.message); }
 
+const levelOf = xp => { let lv = 1; while ((xp || 0) >= 25 * lv * lv) lv++; return lv; };
+try {
+  social = require('./social.js')({ users, online, rooms, tickets, push, send, fail, persist, limited, keyOf, clean, isBad, punish, checkPassword, disconnect, revoke, extra, levelOf });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('social.js:', e.message); }
+
+let extras = async () => false; // ميزات إضافية: مكافأة يومية + المتصدرين + نرد (ملف extras.js، اختياري)
+try {
+  extras = require('./extras.js')({ users, online, rooms, history, push, inRoom, persist, wallet, send, fail, limited, isMuted });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('extras.js:', e.message); }
+
 try {
   backup = require('./backup.js')({ history, rooms, redis, remote: !!RURL, flush });
 } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') console.error('backup.js:', e.message); }
 
-// السيرفر بيفتح البورت فوراً (عشان Render يعتبر التشغيل ناجح)، والبيانات بتتحمّل بالخلفية.
-// لو القراءة فشلت بنعيد المحاولة وبنكتب السبب بالسجل، وما منحفظ شي قبل ما نقرأ القديم.
-const server = http.createServer((req, res) => handle(req, res).catch(e => {
-  console.error(e.message);
-  if (!res.headersSent) fail(res, 'طلب غير صالح');
-}));
-server.headersTimeout = 15000; // ضد الطلبات البطيئة اللي بتعلّق السيرفر
-server.requestTimeout = 30000;
-server.maxHeadersCount = 60;
-server.listen(PORT, () => {
-  console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
-  if (process.env.ADMIN_PASSWORD && ADMIN_PASSWORD.length < 12) console.log('تنبيه: كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر');
-  if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
-});
-setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
-
-(async function boot() {
-  for (let n = 1; ; n++) {
-    try { await load(); await backup?.restore(); ready = true; console.log('تم تحميل البيانات'); return; }
-    catch (e) {
-      console.error(`ما قدرت أقرأ قاعدة البيانات (محاولة ${n}):`, e.message);
-      await new Promise(r => setTimeout(r, Math.min(30000, 3000 * n)));
-    }
-  }
-})();
+load().then(async () => {
+  await backup?.restore();
+  const server = http.createServer((req, res) => handle(req, res).catch(e => {
+    console.error(e.message);
+    if (!res.headersSent) fail(res, 'طلب غير صالح');
+  }));
+  server.headersTimeout = 15000; // ضد الطلبات البطيئة اللي بتعلّق السيرفر
+  server.requestTimeout = 30000;
+  server.maxHeadersCount = 60;
+  server.listen(PORT, () => {
+    console.log(`التطبيق: http://localhost:${PORT} | المشرف: /admin`);
+    if (process.env.ADMIN_PASSWORD && ADMIN_PASSWORD.length < 12) console.log('تنبيه: كلمة سر المشرف قصيرة، خليها 12 خانة أو أكثر');
+    if (!process.env.ADMIN_PASSWORD) console.log(`كلمة سر المشرف (مؤقتة): ${ADMIN_PASSWORD}`);
+  });
+  setInterval(() => online.forEach(c => c.res?.write(': ping\n\n')), 25000);
+}).catch(e => { console.error('ما قدرت أقرأ قاعدة البيانات:', e.message); process.exit(1); });

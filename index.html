@@ -107,6 +107,19 @@
   #people .avatar { width: 76px; height: 76px; font-size: 30px; }
   #people .person input { width: 100%; }
   .mods { display: flex; gap: 6px; }
+  /* لوحات الغرفة: الشات والأغاني والدعم تنفتح من الشريط بكبسة */
+  .panel, #sup:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; width: min(560px, 100%); max-height: 78vh; overflow-y: auto; z-index: 40; background: #182230; border: 1px solid #344054; border-radius: 18px 18px 0 0; padding: 12px; box-shadow: 0 -10px 30px #000a; }
+  .panel { transform: translateY(110%); visibility: hidden; transition: transform .25s ease, visibility .25s; } /* مخفية بس شغالة: الأغنية ما بتوقف */
+  .panel.open { transform: none; visibility: visible; }
+  #sup:not([hidden]) { animation: sheetUp .25s ease; }
+  @keyframes sheetUp { from { transform: translateY(60px); opacity: 0; } }
+  .panelHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .panel .log { height: 40vh; }
+  .cdot { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #f04438; color: #fff; font-size: 11px; font-style: normal; line-height: 18px; vertical-align: middle; }
+  #room:not([hidden]) ~ #support { padding: 0; border: 0; background: none; margin: 0; }
+  #room:not([hidden]) ~ #support #supBtn { display: none; }
+  body.light .panel, body.light #sup:not([hidden]) { background: #fff; border-color: #d0d5dd; }
+  #bar { flex-wrap: wrap; }
   #bar { display: flex; gap: 8px; justify-content: center; position: sticky; bottom: 8px; z-index: 5; background: #1e1f22; padding: 10px; border-radius: 18px; margin: 10px 0; }
   #bar button { flex: 1; max-width: 170px; font-size: 14px; padding: 12px 6px; border-radius: 14px; }
   #bar #leave { background: #da373c; color: #fff; }
@@ -361,10 +374,13 @@
       <button id="mic">🎙️ شغّل المايك</button>
       <button id="deaf" class="alt">🔊 الصوت شغال</button>
       <button id="share" class="alt">🖥️ شارك شاشتك</button>
+      <button id="chatToggle" class="alt">💬 الشات <i id="chatDot" class="cdot" hidden></i></button>
+      <button id="songToggle" class="alt">🎵 الأغاني</button>
+      <button id="supToggle" class="alt">🛠️ الدعم</button>
       <button id="leave">📞 إنهاء</button>
     </div>
-    <div class="box">
-      <b>🎵 الأغاني</b>
+    <div id="panelSongs" class="panel">
+      <div class="panelHead"><b>🎵 الأغاني</b><button type="button" class="alt fit" data-close>✕</button></div>
       <form id="songForm" class="row">
         <input id="song" placeholder="اسم أغنية أو رابط يوتيوب" maxlength="200" autocomplete="off">
         <button class="fit">شغّل</button>
@@ -378,6 +394,8 @@
         </div>
       </div>
     </div>
+    <div id="panelChat" class="panel">
+    <div class="panelHead"><b>💬 الشات</b><button type="button" class="alt fit" data-close>✕</button></div>
     <div id="log" class="log"></div>
     <form id="chatForm" class="row">
       <input id="msg" placeholder="اكتب رسالة..." maxlength="1000" autocomplete="off">
@@ -387,12 +405,14 @@
       <input id="picFile" type="file" accept="image/*" hidden>
     </form>
     <div id="emojiPanel" hidden></div>
+    </div>
     <div id="audios"></div>
   </section>
 
   <section id="support" class="card" hidden>
     <button class="alt" id="supBtn">🛠️ الدعم الفني</button>
     <div id="sup" hidden>
+      <div class="panelHead"><b>🛠️ الدعم الفني</b><button type="button" class="alt fit" id="supClose">✕</button></div>
       <div id="supLog" class="log" style="height:22vh"></div>
       <form id="supForm" class="row">
         <input id="supMsg" placeholder="اكتب مشكلتك..." maxlength="500" autocomplete="off">
@@ -446,6 +466,7 @@ function line(box, text, mine) {
 function show(view) {
   for (const id of ['auth', 'banned', 'lobby', 'room']) $(id).hidden = id !== view;
   $('who').hidden = $('support').hidden = $('connBadge').hidden = view === 'auth';
+  window.onView?.(view); // الإضافات (الأصدقاء)
   if (view === 'auth' || view === 'banned') { $('settings').hidden = true; stopRing(); }
 }
 function setConn(ok) {
@@ -634,7 +655,7 @@ function chatLine(m) {
     i.onclick = () => { $('imgModalPic').src = m.image; $('imgModal').showModal(); };
   }
   if (nearBottom || m.id === me.id) box.scrollTop = box.scrollHeight;
-  if (m.id !== me.id && m.at && Date.now() - m.at < 5000) chime(720, 0.07);
+  if (m.id !== me.id && m.at && Date.now() - m.at < 5000) { chime(720, 0.07); window.onChatLive?.(); }
 }
 $('imgModalClose').onclick = () => $('imgModal').close();
 $('imgModal').onclick = e => { if (e.target === $('imgModal')) $('imgModal').close(); };
@@ -2090,5 +2111,7 @@ function resume() {
 resume();
 </script>
 <script src="/challenge.js"></script>
+<script src="/social.js"></script>
+<script src="/extras.js"></script>
 </body>
 </html>
