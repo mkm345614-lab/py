@@ -70,9 +70,7 @@
   const call = async (path, body) => { try { return await api('/api/mega/' + path, body || {}); } catch (e) { say(e.message); toast(e.message); return null; } };
   const fmtLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
-  // ----- زر + صندوق -----
-  const barBtn = el('button', '🚀 ميزات+', $('bar'), 'alt');
-  barBtn.id = 'megaBtn';
+  // ----- صندوق الميغا (يفتح من الإعدادات — زر الشريط انشال) -----
   el('h4', '🚀 ميزات الميغا', $('settings'));
   el('button', 'افتح ميزات الميغا', $('settings'), 'alt');
   $('settings').lastElementChild.onclick = () => openBox();
@@ -296,7 +294,6 @@
   box.querySelectorAll('#mgTabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   $g('mgTiles').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) showTab(b.dataset.go); });
   function openBox() { say(''); if (!box.open) box.showModal(); loadMe(); }
-  barBtn.onclick = openBox;
 
   // ----- عجلة الحظ -----
   const WHEEL = [[0, '#ef4444'], [5, '#f59e0b'], [10, '#10b981'], [15, '#3b82f6'], [25, '#8b5cf6'], [50, '#ec4899'], [100, '#eab308'], [500, '#f43f5e']];

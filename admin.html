@@ -323,6 +323,10 @@ function renderUsersOnly() {
       if (amount) run('coins', { id: item.id, amount });
     };
     el('button', item.admin ? 'سحب الأدمن' : '🛡️ اعطيه أدمن', c, 'alt').onclick = () => run('role', { id: item.id, on: !item.admin });
+    el('button', '🎁 اعطيه تأثير حصري', c, 'alt').onclick = () => {
+      const fx = prompt('رمز التأثير الحصري (مثال: surreal للسريالي، pres365، pres1095، staffcrown، staffeye):');
+      if (fx) run('grant-fx', { id: item.id, fx: fx.trim() });
+    };
     if (item.hasAvatar) el('button', 'حذف صورته', c, 'alt').onclick = () => run('remove-avatar', { id: item.id });
     if (item.room) el('div', 'بالغرفة: ' + item.room, c);
     if (item.ban) {

@@ -1,6 +1,6 @@
 // 8 تأثيرات جديدة للمتجر، كلها بنفس محرك الكانفس. ملف مستقل: احذفه وبتضل التأثيرات القديمة شغالة.
 (() => {
-  const IDS = ['matrix', 'bubbles', 'hearts', 'moon', 'aurora', 'lava', 'diamond', 'blackhole', 'snow', 'candy', 'ocean', 'nebula', 'storm', 'autumn', 'jelly', 'comet', 'vortex', 'prism', 'butterflies', 'constellation', 'fireworks', 'tornado', 'koi', 'sunrise'];
+  const IDS = ['matrix', 'bubbles', 'hearts', 'moon', 'aurora', 'lava', 'diamond', 'blackhole', 'snow', 'candy', 'ocean', 'nebula', 'storm', 'autumn', 'jelly', 'comet', 'vortex', 'prism', 'butterflies', 'constellation', 'fireworks', 'tornado', 'koi', 'sunrise', 'pres7', 'pres30', 'pres90', 'pres180', 'pres270', 'pres365', 'pres548', 'pres730', 'pres913', 'pres1095', 'staffcrown', 'staffshield', 'staffsword', 'staffeye', 'staffseal', 'surreal'];
   const css = document.createElement('style');
   const ring = (id, grad, speed, glow) => `.av-wrap.av-${id}::before{opacity:1;background:conic-gradient(${grad});animation:avSpin ${speed}s linear infinite;box-shadow:0 0 14px ${glow}}`;
   const txt = (id, bg, border, glow, name) => `.fx-${id}{background:${bg};border:1px solid ${border};box-shadow:0 0 15px ${glow}}.fx-${id} .fx-name{${name}}`;
@@ -42,7 +42,31 @@
     ring('butterflies', '#166534,#f472b6,#facc15,#60a5fa,#166534', 3.4, '#86efac88'), ring('constellation', '#020617,#fde68a,#fff,#facc15,#020617', 4.2, '#facc1599'),
     ring('fireworks', '#000,#f43f5e,#fde68a,#38bdf8,#4ade80,#000', 2, '#f43f5e99'), ring('tornado', '#334155,#cbd5e1,#64748b,#f1f5f9,#334155', 1.6, '#cbd5e199'),
     ring('koi', '#134e4a,#2dd4bf,#fb923c,#f8fafc,#134e4a', 3, '#2dd4bf88'), ring('sunrise', '#f472b6,#fb923c,#fde68a,#f97316,#f472b6', 3.6, '#fb923c99'),
-    '@keyframes xFlick{0%,92%,100%{opacity:1}94%{opacity:.55}96%{opacity:1}98%{opacity:.7}}@keyframes xBeat{50%{transform:scale(1.05)}}',
+    txt('pres7', 'linear-gradient(135deg,rgba(60,25,2,.95),rgba(120,53,4,.5))', 'rgba(251,191,36,.8)', 'rgba(245,158,11,.4)', gradText('linear-gradient(110deg,#fde68a,#f59e0b,#fff7ed,#fde68a)')),
+    txt('pres30', 'linear-gradient(160deg,rgba(2,6,23,.97),rgba(30,41,82,.6))', 'rgba(147,197,253,.8)', 'rgba(96,165,250,.4)', 'color:#dbeafe;text-shadow:0 0 8px #60a5fa,0 0 2px #fff'),
+    txt('pres90', 'linear-gradient(135deg,rgba(20,40,10,.9),rgba(80,30,60,.45))', 'rgba(190,242,100,.7)', 'rgba(163,230,53,.35)', gradText('linear-gradient(110deg,#bef264,#f9a8d4,#93c5fd,#fde68a,#bef264)')),
+    txt('pres180', 'linear-gradient(135deg,rgba(69,26,3,.95),rgba(120,53,15,.5))', 'rgba(252,211,77,.85)', 'rgba(251,191,36,.45)', gradText('linear-gradient(110deg,#fef3c7,#f59e0b,#fff,#fde68a)')),
+    txt('pres270', 'linear-gradient(160deg,rgba(30,10,60,.95),rgba(90,20,60,.5))', 'rgba(240,171,252,.8)', 'rgba(217,70,239,.4)', 'color:#fae8ff;text-shadow:0 0 9px #e879f9,0 0 2px #fff'),
+    txt('pres365', 'radial-gradient(ellipse at center,rgba(70,40,0,.97),rgba(110,60,0,.55))', 'rgba(251,191,36,.9)', 'rgba(245,158,11,.5)', gradText('linear-gradient(110deg,#fde68a,#f59e0b,#fff7ed,#fde047,#fde68a)', 'filter:drop-shadow(0 0 7px #f59e0b);')),
+    txt('pres548', 'linear-gradient(160deg,rgba(4,47,46,.95),rgba(13,84,104,.5))', 'rgba(45,212,191,.8)', 'rgba(45,212,191,.4)', gradText('linear-gradient(110deg,#5eead4,#67e8f9,#a5f3fc,#5eead4)')),
+    txt('pres730', 'radial-gradient(ellipse at center,rgba(46,16,101,.97),rgba(76,29,149,.55))', 'rgba(196,181,253,.85)', 'rgba(167,139,250,.5)', 'color:#ede9fe;text-shadow:0 0 9px #a78bfa,0 0 2px #fff'),
+    txt('pres913', 'linear-gradient(150deg,rgba(127,29,29,.9),rgba(25,5,25,.9))', 'rgba(251,146,60,.85)', 'rgba(249,115,22,.45)', gradText('linear-gradient(110deg,#fdba74,#f43f5e,#fde68a,#fdba74)')),
+    txt('pres1095', 'linear-gradient(135deg,#1a0533,#3b0764,#7c2d12,#1a0533)', 'rgba(253,224,71,.95)', 'rgba(250,204,21,.55)', gradText('linear-gradient(110deg,#fde68a,#f9a8d4,#93c5fd,#86efac,#fde68a,#fde68a)', 'filter:drop-shadow(0 0 8px #facc15);')),
+    txt('staffcrown', 'linear-gradient(160deg,#451a03,#92400e,#451a03)', 'rgba(253,224,71,.95)', 'rgba(245,158,11,.55)', gradText('linear-gradient(110deg,#fef08a,#f59e0b,#fff,#facc15,#fef08a)', 'filter:drop-shadow(0 0 8px #f59e0b);')),
+    txt('staffshield', 'linear-gradient(160deg,rgba(8,47,73,.97),rgba(14,116,144,.55))', 'rgba(125,211,252,.9)', 'rgba(56,189,248,.5)', 'color:#e0f2fe;text-shadow:0 0 9px #38bdf8,0 0 2px #fff'),
+    txt('staffsword', 'linear-gradient(150deg,#111827,#1e293b,#111827)', 'rgba(226,232,240,.85)', 'rgba(148,163,184,.45)', gradText('linear-gradient(110deg,#f8fafc,#cbd5e1,#fff,#94a3b8,#f8fafc)')),
+    txt('staffeye', 'radial-gradient(ellipse at center,#052e16,#000 80%)', 'rgba(74,222,128,.85)', 'rgba(34,197,94,.5)', 'color:#dcfce7;text-shadow:0 0 9px #22c55e,0 0 2px #fff'),
+    txt('staffseal', 'linear-gradient(135deg,#292524,#451a03,#292524)', 'rgba(251,191,36,.9)', 'rgba(217,119,6,.5)', gradText('linear-gradient(110deg,#fde68a,#d97706,#fff7ed,#f59e0b,#fde68a)')),
+    txt('surreal', 'radial-gradient(ellipse at center,#2e1065,#0f0524 75%)', 'rgba(192,132,252,.85)', 'rgba(168,85,247,.5)', 'color:#f5d0fe;text-shadow:0 0 9px #d946ef,0 0 2px #fff;animation:xWobble 2.2s ease-in-out infinite'),
+    ring('pres7', '#92400e,#fbbf24,#fff7ed,#f59e0b,#92400e', 3, '#f59e0b99'), ring('pres30', '#1e3a8a,#93c5fd,#fef9c3,#60a5fa,#1e3a8a', 4.5, '#60a5fa99'),
+    ring('pres90', '#65a30d,#f9a8d4,#93c5fd,#fde68a,#65a30d', 3.4, '#a3e63588'), ring('pres180', '#78350f,#fcd34d,#fff7ed,#d97706,#78350f', 3, '#fbbf2499'),
+    ring('pres270', '#701a75,#f0abfc,#fde68a,#e879f9,#701a75', 2.6, '#e879f999'), ring('pres365', '#92400e,#fde047,#fff7ed,#f59e0b,#b45309,#92400e', 2.4, '#facc15aa'),
+    ring('pres548', '#134e4a,#2dd4bf,#67e8f9,#0e7490,#134e4a', 3.2, '#2dd4bf99'), ring('pres730', '#4c1d95,#c4b5fd,#fde68a,#8b5cf6,#4c1d95', 2.8, '#a78bfaaa'),
+    ring('pres913', '#7f1d1d,#fb923c,#f43f5e,#facc15,#7f1d1d', 2.2, '#fb923caa'), ring('pres1095', '#fde68a,#f9a8d4,#93c5fd,#86efac,#fde047,#fde68a', 1.8, '#facc15bb'),
+    ring('staffcrown', '#92400e,#fde047,#fff7ed,#f59e0b,#78350f,#92400e', 2, '#f59e0bbb'), ring('staffshield', '#0c4a6e,#38bdf8,#e0f2fe,#0284c7,#0c4a6e', 2.4, '#38bdf8bb'),
+    ring('staffsword', '#0f172a,#e2e8f0,#94a3b8,#f8fafc,#0f172a', 1.6, '#cbd5e1aa'), ring('staffeye', '#052e16,#22c55e,#facc15,#16a34a,#052e16', 3, '#22c55eaa'),
+    ring('staffseal', '#451a03,#fbbf24,#fff7ed,#d97706,#451a03', 2.2, '#f59e0baa'), ring('surreal', '#581c87,#d946ef,#a3e635,#22d3ee,#facc15,#581c87', 2.6, '#d946efbb'),
+    '@keyframes xFlick{0%,92%,100%{opacity:1}94%{opacity:.55}96%{opacity:1}98%{opacity:.7}}@keyframes xBeat{50%{transform:scale(1.05)}}@keyframes xWobble{0%,100%{transform:rotate(-1.2deg) scale(1)}50%{transform:rotate(1.2deg) scale(1.045)}}',
   ].join('\n');
   document.head.append(css);
 
@@ -404,5 +428,227 @@
     step(spawn(rec, 'e', 0.14, 8, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 + bh, life: 1, decay: rnd(0.02, 0.04), size: rnd(1.6, 3.2) * k })), dt, p => glint(f, p.x, p.y, p.size, '253,224,71', Math.sin(p.life * Math.PI) * 0.85));
   };
 
+
+  // ----- تأثيرات حصرية: الحضور التراكمي (أسبوع ← ثلاث سنين)، تأثيرات الإدارة، والرأس السريالي -----
+  DRAW.pres7 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '245,158,11', 0.16 + 0.05 * Math.sin(t * 0.006));
+    step(spawn(rec, 'p', 0.24, 18, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 + bh * rnd(0.6, 1), vy: -rnd(0.5, 1.1) * k, life: 1, decay: rnd(0.008, 0.016), size: rnd(1.2, 2.4) * k })), dt, p => dot(f, p.x, p.y, p.size, '251,191,36', Math.sin(p.life * Math.PI) * 0.9));
+    for (let i = 0; i < 3; i++) { const a = t * 0.0022 + i * TAU / 3, R = bw * 0.58; glint(f, cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.45, (2 + Math.sin(t * 0.008 + i)) * k, '253,224,71', 0.8); }
+  };
+  DRAW.pres30 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '96,165,250', 0.15 + 0.04 * Math.sin(t * 0.003));
+    step(spawn(rec, 'p', 0.14, 12, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.008, 0.016), size: rnd(1.4, 2.8) * k })), dt, p => glint(f, p.x, p.y, p.size, '147,197,253', Math.sin(p.life * Math.PI) * 0.75));
+    f.save(); f.translate(cx + bw * 0.52, cy - bw * 0.5); f.rotate(Math.sin(t * 0.001) * 0.2);
+    shape(f, '#93c5fd', () => f.arc(0, 0, 4.5 * k, 0, TAU));
+    shape(f, 'rgba(2,6,23,.85)', () => f.arc(2.4 * k, -1.2 * k, 3.8 * k, 0, TAU)); f.restore();
+  };
+  DRAW.pres90 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.6;
+    halo(b, cx, cy, '163,230,53', 0.12);
+    const cols = ['#a3e635', '#f9a8d4', '#93c5fd', '#fde68a'];
+    for (let i = 0; i < 4; i++) {
+      f.save(); f.strokeStyle = cols[i]; f.lineWidth = 2.4 * k; f.globalAlpha = 0.85; f.beginPath();
+      f.arc(cx, cy, R, t * 0.0016 + i * Math.PI / 2, t * 0.0016 + i * Math.PI / 2 + Math.PI * 0.42); f.stroke(); f.restore();
+    }
+    step(spawn(rec, 'p', 0.14, 12, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.01, 0.02), size: rnd(1.4, 2.6) * k })), dt, p => dot(f, p.x, p.y, p.size, '190,242,100', Math.sin(p.life * Math.PI) * 0.8));
+  };
+  DRAW.pres180 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '251,191,36', 0.2 + 0.05 * Math.sin(t * 0.004));
+    step(spawn(rec, 'p', 0.2, 16, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 - 4 * k, vy: rnd(0.3, 0.7) * k, life: 1, decay: rnd(0.006, 0.012), size: rnd(1.4, 2.6) * k, c: pal(['253,224,71', '251,191,36', '255,247,237']) })), dt, p => { p.x += Math.sin(t * 0.004 + p.y * 0.05) * 0.4 * k * dt; dot(f, p.x, p.y, p.size, p.c, Math.sin(p.life * Math.PI)); });
+    glint(f, cx, cy - bh * 0.62, (3 + 1.5 * Math.sin(t * 0.005)) * k, '253,224,71', 0.95);
+  };
+  DRAW.pres270 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.62;
+    halo(b, cx, cy, '217,70,239', 0.18);
+    f.save(); f.translate(cx, cy); f.rotate(t * 0.0012); f.globalAlpha = 0.5;
+    shape(f, 'rgba(217,70,239,.55)', () => {
+      for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, a2 = a + Math.PI / 10, r1 = R, r2 = R * 0.55; i ? f.lineTo(Math.cos(a2) * r2, Math.sin(a2) * r2) : f.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); f.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); }
+    });
+    f.restore();
+    step(spawn(rec, 'p', 0.16, 14, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.01, 0.02), size: rnd(1.4, 2.8) * k })), dt, p => glint(f, p.x, p.y, p.size, '240,171,252', Math.sin(p.life * Math.PI) * 0.85));
+  };
+  DRAW.pres365 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.72;
+    halo(b, cx, cy, '245,158,11', 0.24 + 0.06 * Math.sin(t * 0.005));
+    f.save(); f.translate(cx, cy); f.rotate(-t * 0.0007); f.globalAlpha = 0.4;
+    for (let i = 0; i < 12; i++) { f.rotate(TAU / 12); const g = grad(f, 0, -R * 0.72, 0, -R, '#fde68a', 'rgba(245,158,11,0)'); shape(f, g, () => { f.moveTo(-2.4 * k, -R * 0.72); f.lineTo(2.4 * k, -R * 0.72); f.lineTo(0, -R); }); }
+    f.restore();
+    rec.cf = (rec.cf || 0) - dt;
+    if (rec.cf <= 0) { rec.cf = rnd(40, 90); const cols = ['253,224,71', '249,168,212', '147,197,253', '134,239,172']; for (let i = 0; i < 10; i++) { const a = rnd(0, TAU), sp = rnd(0.6, 1.4) * k; (rec.cp ||= []).push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.4 * k, life: 1, decay: rnd(0.01, 0.018), c: pal(cols) }); } }
+    step(rec.cp || [], dt, p => { p.vy += 0.012 * dt * k; dot(f, p.x, p.y, 1.8 * k, p.c, p.life * 0.9); });
+    step(spawn(rec, 'p', 0.14, 12, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 - 4 * k, vy: rnd(0.4, 0.9) * k, life: 1, decay: rnd(0.006, 0.012), size: rnd(1.5, 2.6) * k })), dt, p => glint(f, p.x, p.y, p.size, '253,224,71', Math.sin(p.life * Math.PI) * 0.8));
+  };
+  DRAW.pres548 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.64;
+    halo(b, cx, cy, '45,212,191', 0.18);
+    for (let i = 0; i < 3; i++) {
+      f.save(); f.strokeStyle = ['#2dd4bf', '#22d3ee', '#99f6e4'][i]; f.lineWidth = (2 - i * 0.4) * k; f.globalAlpha = 0.8 - i * 0.18;
+      f.beginPath(); f.arc(cx, cy, R - i * 5 * k, t * (0.0025 - i * 0.0006) * (i % 2 ? -1 : 1), t * (0.0025 - i * 0.0006) * (i % 2 ? -1 : 1) + Math.PI * 1.3); f.stroke(); f.restore();
+    }
+    step(spawn(rec, 'p', 0.18, 16, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 - 4 * k, vy: rnd(0.25, 0.6) * k, life: 1, decay: rnd(0.005, 0.01), size: rnd(1.6, 3) * k, seed: rnd(0, TAU) })), dt, p => { p.x += Math.sin(t * 0.004 + p.seed) * 0.5 * k * dt; dot(f, p.x, p.y, p.size, '94,234,212', Math.sin(p.life * Math.PI) * 0.8); });
+  };
+  DRAW.pres730 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.66;
+    halo(b, cx, cy, '167,139,250', 0.26 + 0.07 * Math.sin(t * 0.004));
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.0018 + i * TAU / 5, rr = R * (0.9 + 0.12 * Math.sin(t * 0.003 + i * 2));
+      const ox = cx + Math.cos(a) * rr, oy = cy + Math.sin(a) * rr * 0.48;
+      dot(f, ox, oy, (3.4 + Math.sin(t * 0.006 + i * 1.7) * 0.9) * k, i % 2 ? '253,224,71' : '196,181,253', 0.95);
+      glint(f, ox, oy, 2.2 * k, '255,255,255', 0.7);
+    }
+    step(spawn(rec, 'p', 0.2, 14, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), vy: rnd(0.1, 0.35) * k, life: 1, decay: rnd(0.008, 0.014), size: rnd(1.6, 3) * k })), dt, p => dot(f, p.x, p.y, p.size, '196,181,253', Math.sin(p.life * Math.PI) * 0.7));
+  };
+  DRAW.pres913 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '249,115,22', 0.22 + 0.06 * Math.sin(t * 0.009));
+    step(spawn(rec, 'p', 0.5, 30, dt, () => ({ x: cx + rnd(-bw * 0.32, bw * 0.32), y: y0 + bh * rnd(0.5, 1), vy: -rnd(0.6, 1.6) * k, vx: rnd(-0.15, 0.15) * k, life: 1, decay: rnd(0.008, 0.016), size: rnd(1.8, 3.6) * k, c: pal(['251,146,60', '244,63,94', '253,224,71']) })), dt, p => { p.x += Math.sin(t * 0.006 + p.y * 0.08) * 0.5 * k * dt; dot(f, p.x, p.y, p.size * (0.6 + p.life * 0.7), p.c, Math.sin(Math.min(1, p.life) * Math.PI) * 0.9); });
+    for (let i = 0; i < 14; i++) { // حلقة لا نهائية (∞) من الشرارات
+      const u = t * 0.0011 + i / 14 * TAU, den = 1 + Math.sin(u) * Math.sin(u), ix = bw * 0.52 * Math.cos(u) / den, iy = bw * 0.2 * Math.sin(u) * Math.cos(u) / den;
+      dot(f, cx + ix, cy + iy - bh * 0.06, 1.7 * k, '253,186,116', 0.85);
+    }
+  };
+  DRAW.pres1095 = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.78;
+    halo(b, cx, cy, '250,204,21', 0.3 + 0.08 * Math.sin(t * 0.005));
+    f.save(); f.translate(cx, cy); f.rotate(t * 0.0009); f.globalAlpha = 0.5;
+    const rc = ['#f87171', '#fbbf24', '#4ade80', '#60a5fa', '#c084fc'];
+    for (let i = 0; i < 12; i++) { f.rotate(TAU / 12); shape(f, rc[i % 5] + '55', () => { f.moveTo(-3 * k, -R * 0.68); f.lineTo(3 * k, -R * 0.68); f.lineTo(0, -R * (0.92 + 0.14 * Math.sin(t * 0.004 + i))); }); }
+    f.restore();
+    for (let i = 0; i < 4; i++) { const a = -t * 0.0016 + i * TAU / 4; dot(f, cx + Math.cos(a) * R * 0.8, cy + Math.sin(a) * R * 0.8 * 0.5, (3 + Math.sin(t * 0.007 + i * 2) * 1.2) * k, ['253,224,71', '249,168,212', '147,197,253', '134,239,172'][i], 0.95); }
+    step(spawn(rec, 'p', 0.34, 24, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 - 5 * k, vy: rnd(0.5, 1.2) * k, life: 1, decay: rnd(0.004, 0.009), size: rnd(1.6, 3.2) * k, c: pal(['253,224,71', '249,168,212', '147,197,253', '255,255,255']) })), dt, p => { p.x += Math.sin(t * 0.003 + p.y * 0.04) * 0.5 * k * dt; glint(f, p.x, p.y, p.size, p.c, Math.sin(p.life * Math.PI) * 0.9); });
+    glint(f, cx, cy - bh * 0.66, (4 + 2 * Math.sin(t * 0.006)) * k, '253,224,71', 0.95);
+  };
+  DRAW.staffcrown = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '245,158,11', 0.28 + 0.06 * Math.sin(t * 0.006));
+    const bob = Math.sin(t * 0.003) * 1.6 * k, cw = bw * 0.62, cyTop = cy - bh * 0.72 + bob;
+    f.save(); f.translate(cx - cw / 2, cyTop);
+    const g = grad(f, 0, 18 * k, 0, 0, '#fde68a', '#f59e0b', '#b45309');
+    shape(f, g, () => { f.moveTo(0, 15 * k); f.lineTo(0, 2 * k); f.lineTo(cw * 0.22, 10 * k); f.lineTo(cw * 0.5, -2 * k); f.lineTo(cw * 0.78, 10 * k); f.lineTo(cw, 2 * k); f.lineTo(cw, 15 * k); f.closePath(); });
+    f.restore();
+    for (let i = 0; i < 5; i++) { const gx = cx - cw / 2 + cw * (0.12 + i * 0.19), gy = cyTop + (i === 2 ? -1 * k : 6 * k) + Math.sin(t * 0.006 + i * 1.4) * 1.1 * k; dot(f, gx, gy, (2.4 + Math.sin(t * 0.008 + i * 2) * 0.8) * k, i === 2 ? '244,63,94' : '253,224,71', 0.95); }
+    step(spawn(rec, 'p', 0.22, 16, dt, () => ({ x: rnd(x0, x0 + bw), y: y0 - 4 * k, vy: rnd(0.4, 1) * k, life: 1, decay: rnd(0.006, 0.012), size: rnd(1.6, 3) * k })), dt, p => dot(f, p.x, p.y, p.size, '253,224,71', Math.sin(p.life * Math.PI) * 0.85));
+  };
+  DRAW.staffshield = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v, R = bw * 0.68;
+    halo(b, cx, cy, '56,189,248', 0.24);
+    f.save(); f.translate(cx, cy); f.strokeStyle = '#38bdf8'; f.shadowColor = '#38bdf8'; f.shadowBlur = 8 * k;
+    for (let s = 0; s < 6; s++) {
+      f.save(); f.rotate(t * 0.001 + s * Math.PI / 3); f.lineWidth = 2.4 * k; f.globalAlpha = 0.85;
+      f.beginPath(); f.arc(0, 0, R, 0, Math.PI * 0.7); f.stroke(); f.restore();
+    }
+    f.lineWidth = 1.6 * k; f.globalAlpha = 0.6; f.beginPath();
+    for (let s = 0; s < 6; s++) { const a = t * 0.0006 + s * Math.PI / 3, px = Math.cos(a) * R * 0.78, py = Math.sin(a) * R * 0.78; s ? f.lineTo(px, py) : f.moveTo(px, py); }
+    f.closePath(); f.stroke(); f.restore();
+    const pulse = (t * 0.0016) % 1;
+    f.save(); f.strokeStyle = 'rgba(125,211,252,' + (1 - pulse) * 0.8 + ')'; f.lineWidth = 2 * k; f.beginPath(); f.arc(cx, cy, R * (0.55 + pulse * 0.5), 0, TAU); f.stroke(); f.restore();
+    step(spawn(rec, 'p', 0.16, 12, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.01, 0.02), size: rnd(1.4, 2.4) * k })), dt, p => glint(f, p.x, p.y, p.size, '125,211,252', Math.sin(p.life * Math.PI) * 0.8));
+  };
+  DRAW.staffsword = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    halo(b, cx, cy, '203,213,225', 0.16 + 0.04 * Math.sin(t * 0.005));
+    rec.bt = (rec.bt || 0) - dt;
+    if (rec.bt <= 0) {
+      rec.bt = rnd(35, 80);
+      const sx = rnd(x0 + bw * 0.15, x0 + bw * 0.85);
+      f.save(); f.strokeStyle = 'rgba(240,249,255,.95)'; f.lineWidth = 1.6 * k; f.shadowColor = '#e0f2fe'; f.shadowBlur = 9;
+      let x = sx, y = y0 - 4; f.beginPath(); f.moveTo(x, y);
+      for (let i = 0; i < 4; i++) { x += rnd(-6, 6) * k; y += bh / 4; f.lineTo(x, y); } f.stroke(); f.restore();
+    }
+    const sweep = ((t * 0.0009) % 1 + 1) % 1;
+    if (sweep < 0.22) {
+      const gx = x0 + bw * (sweep / 0.22);
+      f.save(); f.globalAlpha = Math.sin(sweep / 0.22 * Math.PI); f.strokeStyle = '#e2e8f0'; f.lineWidth = 2 * k; f.shadowColor = '#f8fafc'; f.shadowBlur = 7;
+      f.beginPath(); f.moveTo(gx, y0 - 2); f.lineTo(gx - bw * 0.14, y0 + bh); f.stroke(); f.restore();
+    }
+    step(spawn(rec, 'p', 0.14, 12, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.012, 0.022), size: rnd(1.4, 2.6) * k })), dt, p => glint(f, p.x, p.y, p.size, '226,232,240', Math.sin(p.life * Math.PI) * 0.8));
+  };
+  DRAW.staffeye = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, cx, cy } = v;
+    halo(b, cx, cy, '34,197,94', 0.2);
+    const ew = bw * 0.78, eh = bh * 0.34, ey = cy - bh * 0.66;
+    f.save(); f.globalAlpha = 0.92;
+    f.strokeStyle = '#22c55e'; f.lineWidth = 2.2 * k; f.shadowColor = '#22c55e'; f.shadowBlur = 7;
+    f.beginPath(); f.ellipse(cx, ey, ew / 2, eh / 2, 0, 0, TAU); f.stroke();
+    const ix = Math.sin(t * 0.0016) * ew * 0.26;
+    shape(f, '#fef9c3', () => f.arc(cx + ix, ey, eh * 0.3, 0, TAU));
+    shape(f, '#14532d', () => f.arc(cx + ix, ey, eh * 0.15, 0, TAU));
+    f.restore();
+    for (let i = 0; i < 3; i++) { const rr = (bw * 0.4 + i * 8 * k + (t * 0.02 * k) % (8 * k)); f.save(); f.globalAlpha = Math.max(0, 0.5 - i * 0.13); f.strokeStyle = '#4ade80'; f.lineWidth = 1.4 * k; f.beginPath(); f.arc(cx, cy, rr, 0, TAU); f.stroke(); f.restore(); }
+    step(spawn(rec, 'p', 0.12, 10, dt, () => ({ x: cx + rnd(-bw * 0.45, bw * 0.45), y: cy + rnd(-bh * 0.4, bh * 0.4), life: 1, decay: rnd(0.012, 0.02), size: rnd(1.4, 2.4) * k })), dt, p => dot(f, p.x, p.y, p.size, '74,222,128', Math.sin(p.life * Math.PI) * 0.8));
+  };
+  DRAW.staffseal = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, cx, cy } = v, R = bw * 0.66;
+    halo(b, cx, cy, '217,119,6', 0.26);
+    f.save(); f.translate(cx, cy); f.rotate(t * 0.0011);
+    f.strokeStyle = '#fbbf24'; f.lineWidth = 2.6 * k; f.shadowColor = '#f59e0b'; f.shadowBlur = 8;
+    f.beginPath(); f.arc(0, 0, R, 0, TAU); f.stroke();
+    f.lineWidth = 1.4 * k; f.beginPath(); f.arc(0, 0, R * 0.82, 0, TAU); f.stroke();
+    for (let i = 0; i < 16; i++) { const a = i * TAU / 16; f.save(); f.rotate(a); f.beginPath(); f.moveTo(0, -R * 0.82); f.lineTo(0, -R); f.stroke(); f.restore(); }
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + 0.39; shape(f, 'rgba(253,224,71,.9)', () => f.arc(Math.cos(a) * R * 0.91, Math.sin(a) * R * 0.91, 2 * k, 0, TAU)); }
+    f.restore();
+    f.save(); f.translate(cx, cy); f.rotate(-t * 0.0008);
+    for (let i = 0; i < 6; i++) { f.rotate(TAU / 6); shape(f, 'rgba(245,158,11,.35)', () => { f.moveTo(-3 * k, -R * 0.8); f.lineTo(3 * k, -R * 0.8); f.lineTo(0, -R * 1.08); }); }
+    f.restore();
+    step(spawn(rec, 'p', 0.16, 12, dt, () => ({ x: cx + rnd(-bw * 0.55, bw * 0.55), y: cy + rnd(-bh * 0.4, bh * 0.4), life: 1, decay: rnd(0.01, 0.018), size: rnd(1.5, 2.6) * k })), dt, p => glint(f, p.x, p.y, p.size, '253,224,71', Math.sin(p.life * Math.PI) * 0.85));
+  };
+  DRAW.surreal = (rec, v) => {
+    const { b, f, t, dt, k, bw, bh, x0, y0, cx, cy } = v;
+    const R = bw * 0.66, headY = cy - bh * 0.08;
+    halo(b, cx, cy, '217,70,239', 0.16 + 0.05 * Math.sin(t * 0.004));
+    // دوّامات سريالية خلف الرأس
+    for (let i = 0; i < 10; i++) {
+      const a = t * 0.0013 + i * TAU / 10, rr = R * (1.08 + 0.1 * Math.sin(t * 0.002 + i * 2));
+      f.save(); f.strokeStyle = i % 2 ? 'rgba(217,70,239,.5)' : 'rgba(34,211,238,.5)'; f.lineWidth = 1.6 * k;
+      f.beginPath(); f.arc(cx + Math.cos(a) * rr * 0.35, cy + Math.sin(a) * rr * 0.3, (4 + (i % 3) * 2.4) * k, a, a + 3.6); f.stroke(); f.restore();
+    }
+    // الرأس الكبير — فم مبتسم مسنّن، وشعر مجنون
+    f.save(); f.translate(cx, headY); f.rotate(Math.sin(t * 0.002) * 0.05);
+    const skin = grad(f, 0, -R, 0, R, '#f9a8d4', '#c084fc', '#7e22ce');
+    f.globalAlpha = 0.42; f.shadowColor = '#d946ef'; f.shadowBlur = 12 * k;
+    shape(f, skin, () => f.ellipse(0, 0, R * 0.82, R, 0, 0, TAU));
+    f.shadowBlur = 0; f.globalAlpha = 1;
+    f.strokeStyle = '#e879f9'; f.lineWidth = 1.8 * k;
+    for (let i = 0; i < 7; i++) { const a = -Math.PI * 0.78 + i * Math.PI * 0.26, hx = Math.cos(a) * R * 0.8, hy = Math.sin(a) * R * (i % 2 ? 1.05 : 0.92) - 3 * k; f.beginPath(); f.moveTo(hx, hy); f.quadraticCurveTo(hx * 1.2, hy - 8 * k, hx * 1.35 + Math.sin(t * 0.005 + i) * 2.4 * k, hy - 12 * k); f.stroke(); }
+    // العينين الطالعتين — بتكبر وتصغر وهي نطاطة على سيقان
+    const pop = 1 + 0.38 * Math.sin(t * 0.005);
+    for (const sgn of [-1, 1]) {
+      const ex = sgn * R * 0.34, eyTop = -R * 0.62 - Math.sin(t * 0.006 + (sgn > 0 ? 2 : 0)) * 3 * k;
+      f.strokeStyle = '#f0abfc'; f.lineWidth = 2 * k; f.beginPath(); f.moveTo(sgn * R * 0.3, -R * 0.45); f.quadraticCurveTo(ex, eyTop + 7 * k, ex, eyTop); f.stroke();
+      const er = 6.2 * k * pop;
+      shape(f, 'rgba(255,255,255,.95)', () => f.arc(ex, eyTop, er, 0, TAU));
+      const px = Math.sin(t * 0.003 + (sgn > 0 ? 1 : 0)) * 2.4 * k, py = Math.cos(t * 0.004 + (sgn > 0 ? 3 : 0)) * 1.6 * k;
+      shape(f, '#4c0519', () => f.arc(ex + px, eyTop + py, er * 0.38, 0, TAU));
+      glint(f, ex + px - er * 0.3, eyTop + py - er * 0.3, 1.4 * k, '255,255,255', 0.95);
+    }
+    // الثم المسنّن الواسع
+    const mouthOpen = 0.75 + 0.25 * Math.sin(t * 0.004);
+    f.save();
+    f.beginPath(); f.ellipse(0, R * 0.48, R * 0.52, R * 0.3 * mouthOpen, 0, 0, TAU); f.clip();
+    f.fillStyle = '#3b0764'; f.fillRect(-R * 0.55, R * 0.18, R * 1.1, R * 0.6);
+    f.fillStyle = '#fff';
+    const tw = R * 0.16;
+    for (let i = 0; i < 6; i++) f.fillRect(-R * 0.48 + i * tw, R * 0.2, tw - 1.6 * k, R * 0.2 * (0.8 + 0.2 * Math.sin(t * 0.006 + i * 1.3)));
+    for (let i = 0; i < 6; i++) f.fillRect(-R * 0.4 + i * tw, R * 0.62, tw - 1.6 * k, R * 0.16);
+    f.restore();
+    f.strokeStyle = '#f5d0fe'; f.lineWidth = 1.8 * k; f.beginPath(); f.ellipse(0, R * 0.48, R * 0.52, R * 0.3 * mouthOpen, 0, 0, TAU); f.stroke();
+    // الرأس الصغير اللي يطلع من الثم
+    const cyc = ((t * 0.00055) % 1 + 1) % 1;
+    const rise = cyc < 0.5 ? cyc * 2 : (1 - cyc) * 2;
+    const mx = Math.sin(t * 0.0022) * R * 0.2, my = R * 0.52 - rise * R * 0.42, mr = R * 0.27;
+    f.save(); f.translate(mx, my); f.rotate(Math.sin(t * 0.003) * 0.16);
+    shape(f, '#fde68a', () => f.ellipse(0, 0, mr * 0.85, mr, 0, 0, TAU));
+    f.strokeStyle = '#b45309'; f.lineWidth = 1.4 * k; f.beginPath(); f.ellipse(0, 0, mr * 0.85, mr, 0, 0, TAU); f.stroke();
+    const mp = 1 + 0.3 * Math.sin(t * 0.007);
+    for (const sgn of [-1, 1]) { shape(f, '#fff', () => f.arc(sgn * mr * 0.36, -mr * 0.28, mr * 0.26 * mp, 0, TAU)); shape(f, '#451a03', () => f.arc(sgn * mr * 0.36, -mr * 0.28, mr * 0.11 * mp, 0, TAU)); }
+    f.fillStyle = '#fff'; f.fillRect(-mr * 0.42, mr * 0.34, mr * 0.84, mr * 0.3);
+    f.strokeStyle = '#92400e'; f.lineWidth = 1 * k; f.strokeRect(-mr * 0.42, mr * 0.34, mr * 0.84, mr * 0.3);
+    for (let i = 1; i < 3; i++) { f.beginPath(); f.moveTo(-mr * 0.42 + i * mr * 0.28, mr * 0.34); f.lineTo(-mr * 0.42 + i * mr * 0.28, mr * 0.64); f.stroke(); }
+    f.restore(); f.restore();
+    step(spawn(rec, 'p', 0.16, 14, dt, () => ({ x: rnd(x0, x0 + bw), y: rnd(y0, y0 + bh), life: 1, decay: rnd(0.01, 0.02), size: rnd(1.4, 2.6) * k, c: pal(['240,171,252', '103,232,249', '190,242,100', '253,224,71']) })), dt, p => glint(f, p.x, p.y, p.size, p.c, Math.sin(p.life * Math.PI) * 0.8));
+  };
   FX.push(...IDS);
 })();

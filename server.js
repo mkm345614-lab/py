@@ -88,7 +88,7 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 // ---------- فلتر الألفاظ ----------
-const BAD = ['شرموط', 'شرموطه', 'شراميط', 'عرص', 'معرص', 'منيك', 'منيوك', 'متناك', 'انيكك', 'نيك', 'قحبه', 'قحاب', 'كس', 'كسمك', 'كسختك', 'زب', 'طيز', 'لوطي', 'ديوث', 'عاهره', 'fuck', 'fucker', 'bitch', 'whore', 'pussy', 'dick', 'sharmota'];
+const BAD = ['شرموط', 'شرموطه', 'شراميط', 'عرص', 'معرص', 'منيك', 'منيوك', 'متناك', 'انيكك', 'نيك', 'قحبه', 'قحاب', 'كس', 'كسمك', 'كسختك', 'زب', 'طيز', 'لوطي', 'ديوث', 'عاهره', 'fuck', 'fucker', 'bitch', 'whore', 'pussy', 'dick', 'sharmota', 'زنا', 'زانيه', 'فاحشه', 'لوطيه', 'خول'];
 const norm = s => String(s).normalize('NFKC').toLowerCase()
   .replace(/[\u061C\u064B-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
   .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
@@ -359,10 +359,27 @@ const SHOP = {
   tornado: { name: 'إعصار دوّار', price: 1280 },
   koi: { name: 'بركة الكوي', price: 1420 },
   sunrise: { name: 'شروق الشمس', price: 1550 },
+  // تأثيرات حصرية ما تنباع بالمتجر: حضور تراكمي (أسبوع لثلاث سنين) أو منحة مشرف، وتأثيرات الإدارة للمشرفين بس
+  pres7: { name: 'شرارة الحضور', price: 0, exclusive: 'presence' },
+  pres30: { name: 'سهر الشهر', price: 0, exclusive: 'presence' },
+  pres90: { name: 'صديق الموسم', price: 0, exclusive: 'presence' },
+  pres180: { name: 'رفيق النصف سنة', price: 0, exclusive: 'presence' },
+  pres270: { name: 'نجم تسعة أشهر', price: 0, exclusive: 'presence' },
+  pres365: { name: 'أسطورة السنة', price: 0, exclusive: 'presence' },
+  pres548: { name: 'حارس السنة ونص', price: 0, exclusive: 'presence' },
+  pres730: { name: 'ملك السنتين', price: 0, exclusive: 'presence' },
+  pres913: { name: 'الحضور الخالد', price: 0, exclusive: 'presence' },
+  pres1095: { name: 'الأسطورة الحية', price: 0, exclusive: 'presence' },
+  staffcrown: { name: 'تاج الإدارة', price: 0, exclusive: 'staff' },
+  staffshield: { name: 'درع المشرفين', price: 0, exclusive: 'staff' },
+  staffsword: { name: 'سيف الحماية', price: 0, exclusive: 'staff' },
+  staffeye: { name: 'عين الرقابة', price: 0, exclusive: 'staff' },
+  staffseal: { name: 'ختم الأساطير', price: 0, exclusive: 'staff' },
+  surreal: { name: 'الرأس السريالي', price: 0, exclusive: 'admin' },
 };
 // تنظيف بيانات قديمة/معطوبة عند التحميل: قطع سالبة أو NaN، تأثيرات مش بالمتجر، قوائم مش مصفوفات
 function sanitizeUser(u) {
-  for (const f of ['coins', 'xp', 'msgs']) u[f] = Number.isFinite(u[f]) && u[f] > 0 ? Math.floor(u[f]) : 0;
+  for (const f of ['coins', 'xp', 'msgs', 'presence', 'boosts']) u[f] = Number.isFinite(u[f]) && u[f] > 0 ? Math.floor(u[f]) : 0;
   u.owned = [...new Set((Array.isArray(u.owned) ? u.owned : []).filter(id => typeof id === 'string' && Object.hasOwn(SHOP, id)))];
   if (!u.owned.includes(u.fx)) u.fx = '';
   for (const f of ['friends', 'requests', 'blocked']) u[f] = Array.isArray(u[f]) ? u[f].filter(x => typeof x === 'string') : [];
@@ -372,7 +389,27 @@ function sanitizeUser(u) {
   if (!u.privacy || typeof u.privacy !== 'object' || Array.isArray(u.privacy)) u.privacy = {};
   if (u.status && (typeof u.status !== 'object' || Array.isArray(u.status))) delete u.status;
 }
-const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP });
+const wallet = u => ({ type: 'wallet', coins: u.coins || 0, owned: u.owned || [], fx: u.fx || '', shop: SHOP, boosts: u.boosts || 0, presence: u.presence || 0 });
+// التأثيرات الحصرية: حضور تراكمي من أسبوع لثلاث سنين، وتأثيرات الإدارة للمشرفين بس
+const STAFF_FX = ['staffcrown', 'staffshield', 'staffsword', 'staffeye', 'staffseal'];
+const PRESENCE = [['pres7', 7], ['pres30', 30], ['pres90', 90], ['pres180', 180], ['pres270', 270], ['pres365', 365], ['pres548', 548], ['pres730', 730], ['pres913', 913], ['pres1095', 1095]];
+function grantFx(k, id, note) {
+  const u = users.get(k);
+  if (!u || !Object.hasOwn(SHOP, id)) return false;
+  u.owned ||= [];
+  if (!u.owned.includes(id)) u.owned.push(id);
+  persist();
+  push(k, wallet(u));
+  if (note) push(k, { type: 'note', text: note });
+  return true;
+}
+function deleteAccount(k) {
+  if (!users.has(k)) return;
+  disconnect(k, { type: 'logout', note: 'انحذف حسابك بسبب اسم غير لائق' });
+  revoke(k);
+  users.delete(k);
+  persist();
+}
 // كل دقيقة قطعة ذهبية لكل واحد متصل (حساب واحد = قطعة وحدة حتى لو فاتح كذا تبويب)
 setInterval(() => {
   let any = false;
@@ -380,7 +417,14 @@ setInterval(() => {
     const u = users.get(k);
     if (!c.res || !u || u.ban) return;
     u.coins = (u.coins || 0) + 1;
+    u.presence = (u.presence || 0) + 60; // وقت الحضور التراكمي (بالثواني) — باب التأثيرات الحصرية
     any = true;
+    for (const [fid, days] of PRESENCE) {
+      if (u.presence >= days * 86400 && !(u.owned || []).includes(fid)) {
+        grantFx(k, fid, '👑 من طول حضورك (' + days + ' يوم) انفتحلك تأثير حصري: «' + SHOP[fid].name + '»');
+        break;
+      }
+    }
     push(k, wallet(u));
   });
   if (any) persist();
@@ -522,6 +566,12 @@ async function handle(req, res) {
     } catch { return fail(res, 'طلب غير مصرّح به', 403); }
   }
   if (req.method === 'POST' && req.headers['sec-fetch-site'] === 'cross-site') return fail(res, 'طلب غير مصرّح به', 403);
+  // حماية من برامج سحب الكود: أي أداة تنزيل أو مسح بتاخد رسالة وخلص
+  const ua = String(req.headers['user-agent'] || '');
+  if (!url.pathname.startsWith('/api/') && /curl|wget|python-requests|python-urllib|scrapy|httpclient|okhttp|libwww-perl|masscan|nmap/i.test(ua)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('ما تقدر يا ضعيف 😎🚫');
+  }
 
   if (route === 'GET /api/avatar') {
     const data = users.get(String(url.searchParams.get('id') || '').slice(0, 40))?.avatar;
@@ -679,6 +729,11 @@ async function handle(req, res) {
       if (!Number.isFinite(n) || !n || Math.abs(n) > 1e6) return fail(res, 'رقم غير صالح');
       user.coins = Math.max(0, (user.coins || 0) + n);
       push(body.id, wallet(user));
+    } else if (route === 'POST /api/admin/grant-fx' && user) {
+      const fx = clean(body.fx, 30);
+      if (!Object.hasOwn(SHOP, fx)) return fail(res, 'التأثير مش موجود');
+      if (!grantFx(body.id, fx, '🎁 المشرف أعطاك تأثير حصري: «' + SHOP[fx].name + '»')) return fail(res, 'المستخدم غير موجود');
+      refresh(body.id);
     } else if (route === 'POST /api/admin/kick' && user) {
       if (!online.get(body.id)?.room) return fail(res, 'مش موجود بغرفة');
       leaveRoom(body.id);
@@ -770,7 +825,10 @@ async function handle(req, res) {
       if (!ARABIC_RE.test(name)) return fail(res, 'الاسم لازم يكون بالعربي');
       if (!strong(password)) return fail(res, STRONG_MSG);
       if (blockedDevices.has(device) || blockedIps.has(ip)) return fail(res, '🚫 ممنوع تعمل حساب جديد لأنك مبند', 403);
-      if (isBad(name)) return fail(res, 'الاسم غير لائق');
+      if (isBad(name)) {
+        if (users.has(key)) deleteAccount(key); // اسم فيه ألفاظ غير لائقة = حذف الحساب
+        return fail(res, 'الاسم غير لائق — انحذف الحساب');
+      }
       if (users.has(key) || nameTaken(name)) return fail(res, 'الاسم محجوز، اختار غيره');
       if (users.size >= 5000) return fail(res, 'وصلنا الحد الأقصى للحسابات', 403);
       if (isBlocked('reg' + ip, REG_PER_HOUR, 3600000)) return fail(res, 'عملت حسابات كثيرة، استنى ساعة', 429);
@@ -789,6 +847,10 @@ async function handle(req, res) {
         hit('lf' + ip + key, 300000);
         if (hit('lk' + key, 3600000) === 10) logSec('⚠️ تخمين كلمة سر حساب', ip, user?.name || name);
         return fail(res, 'الاسم أو كلمة السر غلط', 401);
+      }
+      if (isBad(user.name)) {
+        deleteAccount(key);
+        return fail(res, 'الاسم غير لائق — انحذف الحساب', 403);
       }
       Object.assign(user, { device: device || user.device, ip });
       if (user.ban) block(key);
@@ -850,6 +912,10 @@ async function handle(req, res) {
     if (limited('rename' + key, 5)) return fail(res, 'استنى دقيقة', 429);
     if (Date.now() - (user.renamedAt || 0) < 600000) return fail(res, 'بتقدر تغير اسمك مرة كل 10 دقايق');
     const name = clean(body.name, 20);
+    if (isBad(name)) {
+      deleteAccount(key);
+      return fail(res, 'الاسم غير لائق — انحذف الحساب', 403);
+    }
     const error = renameUser(key, name);
     if (error) return fail(res, error);
     user.renamedAt = Date.now();
@@ -870,10 +936,12 @@ async function handle(req, res) {
     const id = clean(body.item, 20), owned = (user.owned ||= []);
     if (route === 'POST /api/equip') {
       if (id && !owned.includes(id)) return fail(res, 'ما عندك هالتأثير');
+      if (STAFF_FX.includes(id) && !user.admin) return fail(res, 'هالتأثير للإدارة والمشرفين بس 🛡️');
       user.fx = id;
     } else {
       const item = Object.hasOwn(SHOP, id) && SHOP[id];
       if (!item) return fail(res, 'غير موجود');
+      if (item.exclusive) return fail(res, 'هالتأثير حصري وما ينباع بالمتجر 🔒');
       if (owned.includes(id)) return fail(res, 'اشتريته من قبل');
       if ((user.coins || 0) < item.price) return fail(res, 'ما معك قطع كفاية');
       user.coins -= item.price;
@@ -885,6 +953,20 @@ async function handle(req, res) {
     refresh(key);
     sendOnline();
     return send(res, 200, {});
+  }
+  if (route === 'POST /api/boost') { // 🚀 البوست: شارة جنب الاسم بـ 100 ألف قطعة، ومستواه بيزيد مع كل بوست
+    if (limited('boost' + key, 5)) return fail(res, 'على مهلك شوي', 429);
+    const COST = 100000;
+    if ((user.coins || 0) < COST) return fail(res, 'البوست بـ 100 ألف قطعة 🪙 — ما معك كفاية');
+    user.coins -= COST;
+    user.boosts = (user.boosts || 0) + 1;
+    user.xp = (user.xp || 0) + 50;
+    persist();
+    push(key, wallet(user));
+    push(key, { type: 'note', text: '🚀 صرت بوستر! مستوى البوست تبعك: ' + user.boosts });
+    refresh(key);
+    sendOnline();
+    return send(res, 200, { boosts: user.boosts });
   }
 
   const c = online.get(key);
@@ -937,7 +1019,7 @@ async function handle(req, res) {
     if (image && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,400000}$/.test(image)) return fail(res, 'صورة غير صالحة');
     if (limited('chat' + key, 60) || (image && limited('image' + key, 6))) return fail(res, 'على مهلك شوي', 429);
     if (isBad(text)) return punish(res, key, 'الشات');
-    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', mood: user.status?.e || '', text, image: image || undefined, at: Date.now() };
+    const msg = { type: 'chat', id: key, name: user.name, av: user.av || 0, fx: user.fx || '', mood: user.status?.e || '', boosts: user.boosts || 0, text, image: image || undefined, at: Date.now() };
     c.lastChat = Date.now();
     if (text) { user.msgs = (user.msgs || 0) + 1; user.xp = (user.xp || 0) + 2; } // مستوى الشخص بيزيد مع النشاط
     const past = [...(history.get(c.room) || []), msg].slice(-50);

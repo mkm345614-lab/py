@@ -147,6 +147,7 @@
   .fx-badge .fx-front { z-index: 2; }
 
   .fx-glow { background: linear-gradient(135deg, rgba(14, 165, 233, .18), rgba(99, 102, 241, .18)); border: 1px solid rgba(56, 189, 248, .5); box-shadow: 0 0 14px rgba(56, 189, 248, .28); }
+  .boostBadge { background: linear-gradient(90deg, #f59e0b, #ec4899); color: #fff; border-radius: 8px; padding: 0 6px; font-size: .78em; font-weight: 800; box-shadow: 0 0 8px rgba(245,158,11,.6); }
   .fx-glow .fx-name { color: #bae6fd; text-shadow: 0 0 8px #38bdf8, 0 0 18px #6366f1; }
 
   .fx-rainbow { background: linear-gradient(135deg, rgba(244, 63, 94, .16), rgba(168, 85, 247, .16), rgba(56, 189, 248, .16)); border: 1px solid rgba(255, 255, 255, .28); box-shadow: 0 0 14px rgba(168, 85, 247, .28); }
@@ -323,6 +324,12 @@
     </div>
     <label><input type="checkbox" id="sfxToggle">أصوات التنبيه</label>
     <label><input type="checkbox" id="fxToggle">✨ تأثيرات متحركة (طفّيها إذا جوالك بطيء)</label>
+    <h4>🚀 البوست</h4>
+    <p id="boostInfo">البوست بـ 100,000 قطعة 🪙 وبيعطيك شارة 🚀 جنب اسمك بالشات، وكل بوست بيرفع مستواك.</p>
+    <button id="boostBtn" class="alt">🚀 اشترِ بوست — 100,000 🪙</button>
+    <p id="presenceInfo"></p>
+    <h4>⌨️ اختصارات</h4>
+    <small>المايك: <b>M</b> أو <b>Ctrl+M</b> • السماعة: <b>V</b> أو <b>Ctrl+Shift+M</b> • مشاركة الشاشة: <b>Ctrl+Shift+S</b></small>
     <h4>🔊 الصوت</h4>
     <label>صوت الناس: <b id="outValue"></b></label>
     <input id="outVol" type="range" min="0" max="100">
@@ -332,6 +339,11 @@
     <select id="micDevice"></select>
     <label><input type="checkbox" id="noise">إلغاء الضجة</label>
     <label><input type="checkbox" id="echo">إلغاء الصدى</label>
+    <label>جودة مشاركة الشاشة</label>
+    <select id="scrRes"><option value="720" selected>720p</option><option value="1080">1080p</option></select>
+    <label>فريمات الشاشة</label>
+    <select id="scrFps"><option value="30" selected>30 فريم</option><option value="60">60 فريم</option></select>
+    <small>الجودة والفريمات بيتطبقوا على مشاركتك الحالية والجاية.</small>
     <small>اختيار المايك والضجة والصدى بيتطبقوا المرة الجاية لما تشغّل المايك.</small>
   </aside>
 
@@ -384,9 +396,9 @@
     <div id="people"></div>
     <p id="muteNote"></p>
     <div id="bar">
-      <button id="mic">🎙️ شغّل المايك</button>
-      <button id="deaf" class="alt">🔊 الصوت شغال</button>
-      <button id="share" class="alt">🖥️ شارك شاشتك</button>
+      <button id="mic" title="اختصار: M أو Ctrl+M">🎙️ شغّل المايك</button>
+      <button id="deaf" class="alt" title="اختصار: V أو Ctrl+Shift+M">🔊 الصوت شغال</button>
+      <button id="share" class="alt" title="اختصار: Ctrl+Shift+S">🖥️ شارك شاشتك</button>
       <button id="chatToggle" class="alt">💬 الشات <i id="chatDot" class="cdot" hidden></i></button>
       <button id="songToggle" class="alt">🎵 الأغاني</button>
       <button id="supToggle" class="alt">🛠️ الدعم</button>
@@ -442,7 +454,7 @@ let song = null, songOff = false, chatMuted = false, voiceMuted = false;
 const silenced = new Set();
 let queue = Promise.resolve(), outbox = Promise.resolve();
 let off = {}, onlineList = [], roomListCache = [], mine = {}, registering = false, raw = null, rawSource = null, gain = null;
-const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true, sfx: true, fx: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+const prefs = { theme: '', out: 100, in: 100, mic: '', noise: true, echo: true, sfx: true, scrFps: 30, scrRes: 720, fx: !matchMedia('(prefers-reduced-motion: reduce)').matches };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch {}
 const info = new Map(), peers = new Map(), members = new Map(), meters = new Map(), volumes = new Map();
 try { token = localStorage.getItem('token'); } catch {}
@@ -655,6 +667,7 @@ function chatLine(m) {
   const p = el('p', '', box, m.id === me.id ? 'me' : '');
   if (m.av) { const i = el('img', '', p, 'mini'); i.src = avatarUrl(m.id, m.av); }
   if (m.mood) el('span', m.mood + ' ', p);
+  if (m.boosts) el('span', '🚀×' + m.boosts + ' ', p, 'boostBadge');
   fxEl('b', m.name, p, m.fx);
   el('b', ': ', p);
   el('span', m.text, p);
@@ -677,6 +690,7 @@ $('imgModal').onclick = e => { if (e.target === $('imgModal')) $('imgModal').clo
 // ---------- المتجر والإيموجي ----------
 let wallet = { coins: 0, owned: [], fx: '', shop: {} };
 const FX = ['glow', 'rainbow', 'fire', 'ice', 'gold', 'neon', 'lightning', 'royal', 'sakura', 'galaxy', 'shadow', 'dragon', 'phoenix'];
+const PRESENCE_UI = [['pres7', 7, 'شرارة الحضور'], ['pres30', 30, 'سهر الشهر'], ['pres90', 90, 'صديق الموسم'], ['pres180', 180, 'رفيق النصف سنة'], ['pres270', 270, 'نجم تسعة أشهر'], ['pres365', 365, 'أسطورة السنة'], ['pres548', 548, 'حارس السنة ونص'], ['pres730', 730, 'ملك السنتين'], ['pres913', 913, 'الحضور الخالد'], ['pres1095', 1095, 'الأسطورة الحية']];
 const fxClass = fx => FX.includes(fx) ? 'fx-badge fx-' + fx : '';
 const avFxClass = fx => FX.includes(fx) ? 'av-wrap av-' + fx : 'av-wrap';
 
@@ -1511,10 +1525,13 @@ function renderShop() {
     const stage = el('div', '', card, 'stage');
     stage.onclick = () => { tryOn(id); $('shop').scrollTo({ top: 0, behavior: 'smooth' }); };
     fxEl('span', me?.name || 'اسمك', stage, id);
-    const tier = it.price >= 1000 ? '🏆 أسطوري' : it.price >= 600 ? '💎 فاخر' : it.price >= 300 ? '✨ مميز' : '🔹 كلاسيك';
+    const tier = it.exclusive ? '👑 حصري' : it.price >= 1000 ? '🏆 أسطوري' : it.price >= 600 ? '💎 فاخر' : it.price >= 300 ? '✨ مميز' : '🔹 كلاسيك';
     el('small', it.name + ' • ' + tier, card);
-    const b = el('button', owned ? (on ? '✓ مفعّل (شيله)' : 'فعّله') : '🪙 ' + it.price + ' اشتري', card, owned ? 'alt' : it.price > wallet.coins ? 'poor' : '');
+    const locked = !!it.exclusive && !owned;
+    const b = el('button', locked ? '🔒 حصري' : owned ? (on ? '✓ مفعّل (شيله)' : 'فعّله') : '🪙 ' + it.price + ' اشتري', card, owned ? 'alt' : locked || it.price > wallet.coins ? 'poor' : '');
+    if (locked) b.disabled = true;
     b.onclick = () => {
+      if (locked) return;
       if (!owned && it.price <= wallet.coins && !confirm('تشتري "' + it.name + '" بـ ' + it.price + ' قطعة؟')) return;
       shopTry = null;
       return owned ? shopAct('/api/equip', on ? '' : id) : shopAct('/api/buy', id);
@@ -1648,6 +1665,10 @@ async function handle(m) {
     wallet = m;
     if (me && changed) applyFx($('myName'), me.name, wallet.fx);
     renderShop();
+    $('boostInfo').textContent = m.boosts ? '🚀 عندك بوست مستوى ' + m.boosts + ' (شارة 🚀×' + m.boosts + ' جنب اسمك بالشات) — كل بوست جديد بـ 100,000 قطعة وبيرفع مستواك.' : 'البوست بـ 100,000 قطعة 🪙 وبيعطيك شارة 🚀 جنب اسمك بالشات، وكل بوست بيرفع مستواك.';
+    const pdays = Math.floor((m.presence || 0) / 86400);
+    const nextP = PRESENCE_UI.find(([pid, d]) => d > pdays && !(m.owned || []).includes(pid));
+    $('presenceInfo').textContent = !nextP ? '🏆 وقت حضورك: ' + pdays + ' يوم — فتحت كل تأثيرات الحضور الحصرية!' : '⏳ وقت حضورك التراكمي: ' + pdays + ' يوم • أقرب تأثير حصري: «' + nextP[2] + '» بعد ' + (nextP[1] - pdays) + ' يوم حضور. خليك قاعد بمكانك واترك التطبيق مفتوح 🎁';
   }
   else if (m.type === 'note') toast(m.text);
   else if (m.type === 'banned') banned(m.ban);
@@ -1863,13 +1884,18 @@ function stopShare() {
   screen = null;
   shareLabel();
 }
+function screenConstraints() {
+  const hd = +prefs.scrRes === 1080;
+  const fps = +prefs.scrFps === 60 ? 60 : 30;
+  return { width: { ideal: hd ? 1920 : 1280 }, height: { ideal: hd ? 1080 : 720 }, frameRate: { ideal: fps, max: fps } };
+}
 $('share').onclick = async () => {
   if (screen) return stopShare();
   if (off.screen) return;
   if (!navigator.mediaDevices.getDisplayMedia) return alert('جهازك ما بيدعم مشاركة الشاشة (غالباً الجوال). بتقدر تشوف شاشة غيرك بس');
   const wanted = room;
   let media;
-  try { media = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false }); }
+  try { media = await navigator.mediaDevices.getDisplayMedia({ video: screenConstraints(), audio: false }); }
   catch { return; } // المستخدم كنسل
   if (!room || room !== wanted || screen) return media.getTracks().forEach(t => t.stop());
   screen = media;
@@ -1923,6 +1949,18 @@ function deafLabel() {
 }
 function applyMuted() { peers.forEach((p, id) => p.audio && (p.audio.muted = deaf || silenced.has(id))); }
 $('deaf').onclick = () => { deaf = !deaf; applyMuted(); deafLabel(); renderPlayer(); };
+// اختصارات لوحة المفاتيح: M مايك • V سماعة • Ctrl+Shift+S مشاركة الشاشة (وCtrl+M / Ctrl+Shift+M بدائل)
+addEventListener('keydown', e => {
+  const key = (e.key || '').toLowerCase();
+  if (e.ctrlKey && !e.shiftKey && !e.metaKey && key === 'm') { e.preventDefault(); $('mic').click(); return; }
+  if (e.ctrlKey && e.shiftKey && key === 'm') { e.preventDefault(); $('deaf').click(); return; }
+  if (e.ctrlKey && e.shiftKey && key === 's') { e.preventDefault(); $('share').click(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tg = e.target;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tg?.tagName || '') || tg?.isContentEditable) return;
+  if (key === 'm') $('mic').click();
+  else if (key === 'v') $('deaf').click();
+});
 
 function applyFlags() {
   $('msg').disabled = $('song').disabled = $('picBtn').disabled = $('emojiBtn').disabled = chatBlocked();
@@ -2061,6 +2099,8 @@ function applyPrefs() {
   $('inValue').textContent = prefs.in + '%';
   $('noise').checked = prefs.noise;
   $('echo').checked = prefs.echo;
+  $('scrRes').value = prefs.scrRes || 720;
+  $('scrFps').value = prefs.scrFps || 30;
   $('sfxToggle').checked = prefs.sfx !== false;
   $('fxToggle').checked = prefs.fx !== false;
   document.querySelectorAll('[data-theme]').forEach(b => { b.className = b.dataset.theme === prefs.theme ? '' : 'alt'; });
@@ -2089,6 +2129,19 @@ $('micDevice').onchange = e => setPref('mic', e.target.value);
 $('noise').onchange = e => setPref('noise', e.target.checked);
 $('echo').onchange = e => setPref('echo', e.target.checked);
 $('sfxToggle').onchange = e => setPref('sfx', e.target.checked);
+$('scrRes').onchange = async e => {
+  setPref('scrRes', +e.target.value);
+  if (screen) { try { await screen.getVideoTracks()[0]?.applyConstraints(screenConstraints()); toast('📺 انطبقت الجودة على مشاركتك الحالية'); } catch {} }
+};
+$('scrFps').onchange = async e => {
+  setPref('scrFps', +e.target.value);
+  if (screen) { try { await screen.getVideoTracks()[0]?.applyConstraints(screenConstraints()); toast('📺 انطبقت الفريمات على مشاركتك الحالية'); } catch {} }
+};
+$('boostBtn').onclick = async () => {
+  if (!confirm('تشتري بوست بـ 100,000 قطعة 🪙؟ الشارة بتظهر جنب اسمك وكل بوست بيرفع مستواك.')) return;
+  try { const r = await api('/api/boost', {}); toast('🚀 صار عندك بوست مستوى ' + r.boosts + '!'); chime(1180, 0.3); }
+  catch (e) { toast(e.message); }
+};
 $('fxToggle').onchange = e => {
   setPref('fx', e.target.checked);
   document.querySelectorAll('.fx-badge').forEach(n => applyFx(n, n.querySelector('.fx-name').textContent, FX.find(x => n.classList.contains('fx-' + x))));
@@ -2150,5 +2203,27 @@ resume();
 <script src="/mega-gif.js"></script>
 <script src="/mega-client.js"></script>
 <script src="/extras.js"></script>
+<script>
+// حماية من فضوليين الكود: زر يمين واختصارات المفتّش وعرض المصدر مسكّرة
+(() => {
+  let box = null, timer = null;
+  const warn = () => {
+    if (!box) {
+      box = document.createElement('div');
+      box.textContent = 'ما تقدر يا ضعيف 😎🚫';
+      Object.assign(box.style, { position: 'fixed', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(10,5,20,.93)', color: '#fff', fontSize: 'clamp(22px,6vw,46px)', fontWeight: '800', zIndex: '99999', fontFamily: 'sans-serif', textAlign: 'center', padding: '20px' });
+      document.body.appendChild(box);
+    }
+    box.style.display = 'flex';
+    clearTimeout(timer);
+    timer = setTimeout(() => { box.style.display = 'none'; }, 1800);
+  };
+  addEventListener('contextmenu', e => { e.preventDefault(); warn(); });
+  addEventListener('keydown', e => {
+    const k = (e.key || '').toLowerCase();
+    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(k)) || (e.ctrlKey && k === 'u')) { e.preventDefault(); warn(); }
+  }, true);
+})();
+</script>
 </body>
 </html>
