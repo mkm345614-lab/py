@@ -257,6 +257,53 @@
   #slashMenu { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 40vh; overflow: auto; }
   #slashMenu button { text-align: right; padding: 9px 12px; border-radius: 10px; }
   #slashMenu button small { display: block; color: #98a2b3; font-weight: 400; }
+  /* ---------- الغرف (لوبي جديد) ---------- */
+  #rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 10px; margin: 8px 0 14px; }
+  .roomCard { padding: 0; overflow: hidden; border-radius: 16px; border: 1px solid #3a4560; background: #111622; text-align: right; transition: transform .15s, border-color .15s, box-shadow .15s; animation: cardIn .3s ease both; }
+  .roomCard:hover { transform: translateY(-3px); border-color: #7f56d9; box-shadow: 0 10px 24px #0007; }
+  .roomCard.full { opacity: .72; }
+  .roomCover { height: 72px; position: relative; display: flex; align-items: flex-end; padding: 10px 12px; overflow: hidden; }
+  .roomCover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.22) 48%, transparent 62%); transform: translateX(-120%); animation: roomSheen 3.6s ease-in-out infinite; pointer-events: none; }
+  @keyframes roomSheen { 0%,55% { transform: translateX(-120%); } 85%,100% { transform: translateX(120%); } }
+  .roomAv { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 800; color: #fff; border: 2px solid rgba(255,255,255,.75); box-shadow: 0 4px 12px #0008; position: relative; z-index: 1; }
+  .roomLock { position: absolute; top: 8px; inset-inline-start: 8px; background: rgba(0,0,0,.55); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: #fff; z-index: 1; }
+  .roomCount { position: absolute; top: 8px; inset-inline-end: 8px; background: rgba(0,0,0,.55); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 700; color: #fff; z-index: 1; }
+  .roomFull { position: absolute; bottom: 8px; inset-inline-end: 8px; background: #dc2626; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; color: #fff; z-index: 1; }
+  .roomBody { padding: 8px 12px 12px; }
+  .roomName { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .roomSub { color: #98a2b3; font-size: 12px; margin-top: 1px; }
+  .roomMembers { display: flex; align-items: center; gap: 2px; margin-top: 7px; min-height: 24px; }
+  .mAv { width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; border: 2px solid #111622; margin-inline-start: -7px; flex: none; }
+  .mAv:first-child { margin-inline-start: 0; }
+  .roomMembersNames { font-size: 12px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-inline-start: 6px; }
+  .roomEmpty { color: #98a2b3; text-align: center; padding: 18px 10px; border: 1.5px dashed #3a4560; border-radius: 14px; margin: 8px 0 14px; grid-column: 1 / -1; }
+  body.light .roomCard { background: #f8fafc; border-color: #d0d5dd; }
+  body.light .mAv { border-color: #f8fafc; }
+  /* ---------- منتقي تأثير البروفايل (مثل ديسكورد) ---------- */
+  #pfxPicker { margin-top: 4px; }
+  .pfxCard { border-radius: 18px; overflow: hidden; border: 1px solid #3b3f6b; background: #0b0f1c; box-shadow: 0 10px 26px #0006; }
+  .pfxBanner { height: 96px; display: flex; align-items: flex-end; padding: 10px 12px; background: linear-gradient(135deg, #312e81, #7c3aed, #ec4899); }
+  .pfxBanner .avatar { width: 56px; height: 56px; font-size: 23px; border: 3px solid #0b0f1c; }
+  .pfxBody { padding: 10px 14px 14px; }
+  .pfxBody .fx-badge { font-size: 21px; }
+  .pfxSub { color: #98a2b3; font-size: 12px; margin-top: 3px; }
+  .pfxSk { margin-top: 10px; display: grid; gap: 7px; }
+  .pfxSk span { height: 11px; border-radius: 6px; background: linear-gradient(90deg, #232946, #39406b, #232946); background-size: 200% 100%; animation: shine 2.4s linear infinite; }
+  .pfxSk span:last-child { width: 55%; }
+  #pfxName { text-align: center; font-weight: 800; font-size: 17px; margin-top: 10px; }
+  #pfxDesc { text-align: center; color: #cbd5e1; font-size: 13px; margin: 2px 6px 0; min-height: 1.5em; }
+  #pfxGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 320px; overflow-y: auto; margin: 10px 0; padding: 2px; }
+  .pfxThumb { position: relative; padding: 0; overflow: hidden; border-radius: 12px; border: 2px solid transparent; background: #111622; transition: transform .12s, border-color .12s; }
+  .pfxThumb:hover { transform: translateY(-2px); }
+  .pfxThumb.sel { border-color: #5865f2; box-shadow: 0 0 0 1px #5865f2, 0 6px 16px #5865f255; }
+  .pfxMini { height: 56px; display: flex; align-items: flex-end; padding: 6px 8px; background: linear-gradient(135deg, #312e81, #7c3aed, #ec4899); }
+  .pfxMini .avatar { width: 27px; height: 27px; font-size: 12px; border: 2px solid rgba(0,0,0,.45); padding: 0; }
+  .pfxThumb small { display: block; padding: 5px 6px 6px; font-size: 11px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pfxLock { position: absolute; top: 4px; inset-inline-end: 4px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.72); display: grid; place-items: center; font-size: 12px; color: #fff; }
+  .pfxLock.on { background: #5865f2; font-weight: 900; }
+  #pfxApply, #pfxShop { width: 100%; margin-top: 6px; }
+  body.light .pfxThumb { background: #eef2f7; }
+  body.light .pfxThumb small { color: #344054; }
   #people .person.micoff { border-color: #7f1d1d; opacity: .85; }
   #people .person.micoff .av-wrap { filter: grayscale(.7); }
   .screen.my-screen { outline: 2px solid #22c55e; }
@@ -345,8 +392,15 @@
     <select id="imgQ"><option value="high">عالية (واضحة)</option><option value="med">متوسطة (متوازنة)</option><option value="low">منخفضة (سريعة وخفيفة)</option></select>
     <label><input type="checkbox" id="showOnline">👁️ اظهر حالتي (متصل/غير متصل) للناس</label>
     <label>🖼️ تأثير بروفايلي العام</label>
-    <select id="profileFx"></select>
-    <small>تأثير البروفايل يظهر ببروفايلك العام (مثل ديسكورد) منفصلاً عن تأثير اسمك بالشات.</small>
+    <div id="pfxPicker">
+      <div id="pfxPreview" class="pfxCard"></div>
+      <div id="pfxName"></div>
+      <div id="pfxDesc"></div>
+      <button type="button" id="pfxApply" class="alt" hidden>✓ فعّل هالتأثير على بروفايلي</button>
+      <button type="button" id="pfxShop" class="alt" hidden>🛒 روح للمتجر</button>
+      <div id="pfxGrid"></div>
+    </div>
+    <small>منتقي تأثيرات البروفايل مثل ديسكورد: عاين الكل، المقفل 🔒 من المتجر، والمملوك تقدر تفعّله من هون. تأثير البروفايل منفصل عن تأثير اسمك بالشات.</small>
     <h4>🚀 البوست</h4>
     <p id="boostInfo">البوست بـ 100,000 قطعة 🪙 وبيعطيك شارة 🚀 جنب اسمك بالشات، وكل بوست بيرفع مستواك.</p>
     <button id="boostBtn" class="alt">🚀 اشترِ بوست — 100,000 🪙</button>
@@ -403,7 +457,7 @@
   <section id="lobby" class="card" hidden>
     <div id="newsBox" hidden><h3>📢 الأخبار</h3><div id="news"></div></div>
     <div id="onlineBox" hidden><h3>🟢 المتصلين</h3><div id="online"></div></div>
-    <h3>الغرف</h3>
+    <h3 id="roomsTitle">🚪 الغرف</h3>
     <input id="roomSearch" placeholder="🔍 ابحث عن غرفة..." maxlength="30" hidden>
     <div id="rooms"></div>
     <form id="createForm">
@@ -1713,8 +1767,7 @@ async function handle(m) {
     renderShop();
     $('boostInfo').textContent = m.boosts ? '🚀 عندك بوست مستوى ' + m.boosts + ' — كل بوست جديد يرفع مستواك.' : 'البوست الكبير بـ 100,000 قطعة 🪙 (بأحداث البوست 50 ألف) وبيعطيك شارة 🚀 جنب اسمك بالشات.';
     $('boostBtn').textContent = curEvent?.boostHalf ? '🚀 اشترِ بوست — 50,000 🪙 (عرض الحدث)' : '🚀 اشترِ بوست — 100,000 🪙';
-    const pfxSel = $('profileFx');
-    if (pfxSel) { const cur = pfxSel.value || m.pfx || ''; pfxSel.replaceChildren(); const o0 = el('option', 'بدون تأثير بروفايل', pfxSel); o0.value = ''; (m.owned || []).forEach(id => { const o = el('option', (m.shop?.[id]?.name || id), pfxSel); o.value = id; }); pfxSel.value = (m.owned || []).includes(cur) ? cur : (m.pfx || ''); }
+    renderPfxPicker();
     const so = $('showOnline'); if (so) so.checked = m.showOnline !== false;
     const pdays = Math.floor((m.presence || 0) / 86400);
     const nextP = PRESENCE_UI.find(([pid, d]) => d > pdays && !(m.owned || []).includes(pid));
@@ -1728,22 +1781,40 @@ async function handle(m) {
 
 function showRooms(list) {
   $('rooms').replaceChildren();
+  $('roomsTitle').textContent = '🚪 الغرف (' + list.length + ')';
   $('roomSearch').hidden = list.length < 3;
   const q = $('roomSearch').value.trim().toLowerCase();
-  const filtered = q ? list.filter(r => r.name.toLowerCase().includes(q)) : list;
-  if (!list.length) el('p', 'ما في غرف لسا، اعمل أول وحدة 👇', $('rooms'));
-  else if (!filtered.length) el('p', 'ما في غرف تطابق البحث', $('rooms'));
-  for (const r of filtered) {
-    const b = el('button', '', $('rooms'), 'item');
-    el('span', (r.locked ? '🔒 ' : '# ') + r.name, b);
-    el('span', '👥 ' + r.count + '/8', b);
-    b.onclick = () => {
+  const filtered = (q ? list.filter(r => r.name.toLowerCase().includes(q)) : [...list]).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ar'));
+  const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const grads = ['linear-gradient(135deg,#312e81,#7c3aed,#ec4899)', 'linear-gradient(135deg,#0c4a6e,#0891b2,#22d3ee)', 'linear-gradient(135deg,#7f1d1d,#ea580c,#f59e0b)', 'linear-gradient(135deg,#052e16,#15803d,#84cc16)', 'linear-gradient(135deg,#500724,#be185d,#f472b6)', 'linear-gradient(135deg,#1e1b4b,#4338ca,#818cf8)', 'linear-gradient(135deg,#451a03,#b45309,#fbbf24)', 'linear-gradient(135deg,#082f49,#0369a1,#38bdf8)'];
+  const pals = ['#7c3aed', '#0891b2', '#ea580c', '#16a34a', '#db2777', '#4f46e5', '#d97706', '#0284c7'];
+  if (!list.length) { const e = el('div', '🚪\nما في غرف لسا — اعمل أول غرفة وادعُ الناس 👇', $('rooms'), 'roomEmpty'); e.style.whiteSpace = 'pre-line'; }
+  else if (!filtered.length) el('div', '🔍 ما في غرف تطابق البحث', $('rooms'), 'roomEmpty');
+  filtered.forEach((r, idx) => {
+    const card = el('button', '', $('rooms'), 'roomCard' + (r.full ? ' full' : ''));
+    card.style.animationDelay = (idx * 45) + 'ms';
+    const cover = el('div', '', card, 'roomCover');
+    cover.style.background = grads[hash(r.name) % grads.length];
+    const av = el('span', (r.name.trim()[0] || '?'), cover, 'roomAv');
+    av.style.background = pals[hash(r.name + 'x') % pals.length];
+    if (r.locked) el('span', '🔒 مقفلة', cover, 'roomLock');
+    el('span', '👥 ' + r.count + '/8', cover, 'roomCount');
+    if (r.full) el('span', 'ممتلئة', cover, 'roomFull');
+    const body = el('div', '', card, 'roomBody');
+    el('div', r.name, body, 'roomName');
+    el('div', r.owner ? '👑 صاحبها: ' + r.owner + (r.at ? ' • من ' + new Date(r.at).toLocaleDateString('ar', { day: 'numeric', month: 'short' }) : '') : 'غرفة عامة', body, 'roomSub');
+    const mem = el('div', '', body, 'roomMembers');
+    const members = r.members || [];
+    members.slice(0, 5).forEach(nm => { const s = el('span', (nm[0] || '?'), mem, 'mAv'); s.style.background = pals[hash(nm) % pals.length]; s.title = nm; });
+    el('span', members.length ? members.join('، ') : 'لسا فاضية — كن أول واحد يدخل 🎉', mem, 'roomMembersNames');
+    card.onclick = () => {
+      if (r.full) { toast('الغرفة ممتلئة (8 أشخاص)'); return; }
       const password = r.locked ? prompt('كلمة سر الغرفة:') : '';
       if (password === null) return;
       unlockAudio();
       act('/api/join', { room: r.name, password });
     };
-  }
+  });
 }
 $('roomSearch').oninput = () => showRooms(roomListCache);
 $('createForm').onsubmit = async e => {
@@ -2003,7 +2074,14 @@ $('share').onclick = async () => {
   shareLabel();
 };
 
-function callState() { if (room) api('/api/call-state', { mic: !!stream?.getAudioTracks()[0]?.enabled, deaf }).catch(() => {}); }
+let lastCallState = '';
+function callState() {
+  if (!room) return;
+  const sig = (!!stream?.getAudioTracks()[0]?.enabled) + '|' + deaf;
+  if (sig === lastCallState) return; // ما نرسل نفس الحالة مرتين (بيسبّب سبام طلبات)
+  lastCallState = sig;
+  api('/api/call-state', { mic: sig.startsWith('true'), deaf }).catch(() => { lastCallState = ''; });
+}
 function micLabel() {
   const on = stream?.getAudioTracks()[0]?.enabled;
   $('mic').textContent = !stream ? '🎙️ شغّل المايك' : on ? '🎙️ المايك شغال' : '🔇 المايك مكتوم';
@@ -2256,7 +2334,56 @@ $('fxToggle').onchange = e => {
 $('fxPow').oninput = e => setPref('fxPow', +e.target.value);
 $('imgQ').onchange = e => { setPref('imgQ', e.target.value); toast('🖼️ جودة الصور صارت: ' + e.target.selectedOptions[0].textContent); };
 $('showOnline').onchange = async e => { try { await api('/api/visibility', { show: e.target.checked }); toast(e.target.checked ? '👁️ حالتك ظاهرة للناس (متصل/غير متصل)' : '🙈 حالتك مخفية — الناس بيشوفوك غير متصل'); } catch (err) { toast(err.message); e.target.checked = wallet.showOnline !== false; } };
-$('profileFx').onchange = async e => { try { await api('/api/profile-fx', { item: e.target.value }); toast('🖼️ تحدّث تأثير بروفايلك'); } catch (err) { toast(err.message); } };
+// منتقي تأثير البروفايل مثل ديسكورد: معاينة كبيرة + شبكة مصغرات مقفلة/مملوكة + زر متجر
+let pfxTry = null;
+function renderPfxPicker() {
+  const grid = $('pfxGrid');
+  if (!grid || !wallet.shop || !Object.keys(wallet.shop).length) return;
+  const active = wallet.pfx || '';
+  if (pfxTry === null || !(pfxTry === '' || wallet.shop[pfxTry])) pfxTry = active;
+  const meta = pfxTry ? (wallet.shop[pfxTry] || {}) : {};
+  const prev = $('pfxPreview');
+  prev.querySelectorAll('.fx-badge').forEach(dropFx);
+  prev.replaceChildren();
+  const banner = el('div', '', prev, 'pfxBanner' + (pfxTry ? ' fx-' + pfxTry : ''));
+  const avWrap = el('div', '', banner, avFxClass(pfxTry));
+  if (me?.av) el('img', '', avWrap, 'avatar').src = avatarUrl(me.id, me.av); else el('div', (me?.name || 'أ')[0], avWrap, 'avatar');
+  const body = el('div', '', prev, 'pfxBody');
+  const nameHolder = el('div', '', body);
+  fxEl('span', me?.name || 'اسمك', nameHolder, pfxTry || '');
+  el('div', '@' + (me?.name || '') + ' • بروفايلك العام كما يراه الناس', body, 'pfxSub');
+  const sk = el('div', '', body, 'pfxSk'); el('span', '', sk); el('span', '', sk);
+  $('pfxName').textContent = pfxTry ? (meta.name || pfxTry) : 'بدون تأثير بروفايل';
+  const owned = pfxTry !== '' && (wallet.owned || []).includes(pfxTry);
+  const isActive = pfxTry !== '' && pfxTry === active;
+  let desc = '', showApply = false, showShop = false;
+  if (!pfxTry) desc = 'بروفايلك بيبين بسيط ونظيف بدون أي حركة ✋';
+  else if (isActive) desc = '✓ هذا التأثير مفعّل على بروفايلك العام هلا، وبيبين لكل اللي يفتحون بروفايلك.';
+  else if (owned) { desc = 'عندك هالتأثير! فعّله عشان يبين على بروفايلك العام.'; showApply = true; }
+  else if (meta.exclusive === 'staff' || meta.exclusive === 'admin') { desc = '🔒 تأثير حصري للإدارة، ما ينباع بالمتجر.'; showShop = true; }
+  else if (meta.exclusive) { desc = '🔒 تأثير حصري للحضور — ينفتح مع أيام حضورك التراكمية، وما ينباع بالمتجر.'; showShop = true; }
+  else { desc = 'روح للمتجر تشتري هالتأثير بـ ' + meta.price + ' قطعة وتجمعه عندك 🛒'; showShop = true; }
+  $('pfxDesc').textContent = desc;
+  $('pfxApply').hidden = !showApply;
+  $('pfxShop').hidden = !showShop;
+  grid.replaceChildren();
+  const mkAv = (host, id) => { const aw = el('div', '', host, avFxClass(id)); if (me?.av) el('img', '', aw, 'avatar').src = avatarUrl(me.id, me.av); else el('div', (me?.name || 'أ')[0], aw, 'avatar'); };
+  const mkThumb = (id, label) => {
+    const ownedT = id !== '' && (wallet.owned || []).includes(id);
+    const th = el('button', '', grid, 'pfxThumb' + (pfxTry === id ? ' sel' : ''));
+    th.type = 'button';
+    const mini = el('div', '', th, 'pfxMini' + (id ? ' fx-' + id : ''));
+    mkAv(mini, id);
+    if (id && !ownedT) el('span', '🔒', th, 'pfxLock');
+    if (id && id === active) el('span', '✓', th, 'pfxLock on');
+    el('small', label, th);
+    th.onclick = () => { pfxTry = id; renderPfxPicker(); };
+  };
+  mkThumb('', 'بدون تأثير');
+  Object.entries(wallet.shop).forEach(([id, it]) => mkThumb(id, it.name));
+}
+$('pfxApply').onclick = async () => { try { await api('/api/profile-fx', { item: pfxTry }); toast('🖼️ صار هالتأثير على بروفايلك العام'); } catch (e) { toast(e.message); } };
+$('pfxShop').onclick = () => $('shopBtn').click();
 $('friendsBtn').onclick = async () => { const navFriend = () => document.querySelectorAll('#nav button')[1]?.click(); if (room) { await act('/api/leave', {}); setTimeout(navFriend, 450); } else navFriend(); };
 $('savePw').onclick = async () => {
   const current = $('curPw').value, next = $('newPw').value;
@@ -2318,27 +2445,6 @@ resume();
 <script src="/empire-client.js"></script>
 <script src="/fortress-client.js"></script>
 <script src="/extras.js"></script>
-<script>
-// حماية من فضوليين الكود: زر يمين واختصارات المفتّش وعرض المصدر مسكّرة
-(() => {
-  let box = null, timer = null;
-  const warn = () => {
-    if (!box) {
-      box = document.createElement('div');
-      box.textContent = 'ما تقدر يا ضعيف 😎🚫';
-      Object.assign(box.style, { position: 'fixed', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(10,5,20,.93)', color: '#fff', fontSize: 'clamp(22px,6vw,46px)', fontWeight: '800', zIndex: '99999', fontFamily: 'sans-serif', textAlign: 'center', padding: '20px' });
-      document.body.appendChild(box);
-    }
-    box.style.display = 'flex';
-    clearTimeout(timer);
-    timer = setTimeout(() => { box.style.display = 'none'; }, 1800);
-  };
-  addEventListener('contextmenu', e => { e.preventDefault(); warn(); });
-  addEventListener('keydown', e => {
-    const k = (e.key || '').toLowerCase();
-    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(k)) || (e.ctrlKey && k === 'u')) { e.preventDefault(); warn(); }
-  }, true);
-})();
-</script>
+<!-- الزر اليمين والمفتّش شغالين عادي: الحماية الحقيقية بالسيرفر (CSP وكلمات سر مشفّرة وحدود تخمين)، وحجب الواجهة ما بيحمي شي وكان يزعج المستخدمين -->
 </body>
 </html>

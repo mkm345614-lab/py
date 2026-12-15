@@ -509,13 +509,36 @@ function aiAnswer(raw) {
   if (/شمس|نجم/.test(t)) return '☀️ الشمس نجم في مركز نظامنا الشمسي، وكتلتها 99.86% من النظام كله، وهي مصدر الضوء والحرارة للأرض.';
   if (/ماء|مي/.test(t)) return '💧 الماء مركب من هيدروجين وأكسجين (H₂O)، ويغطي حوالي 71% من سطح الأرض، وهو أساس الحياة.';
   if (/ضجر|زهق|ملل/.test(t)) return 'جرّب: افتح غرفة جديدة باسم فكرة حلوة، شغّل أغنية، وادعُ أصدقاءك. أو اسألني نكتة 😄';
+  if (/مهام|مهمة يومية/.test(t)) return '📋 المهام اليومية: 16 مهمة، كل يوم تطلع لك 5 عشوائية بزر 🏰 الإمبراطورية، وبكل مهمة مكافأة قطع. كمّل المهمة وسلّمها قبل آخر اليوم.';
+  if (/إنجاز|انجاز|ألقاب|لقب/.test(t)) return '🏆 الإنجازات: 40 إنجازاً (أول هدية، المبارز، ملك الحظ...) بتلاقيهم بتبويب «إنجازات» بالإمبراطورية 🏰، ومكافآتهم ألقاب وخلفيات بروفايل تظهر 🏅 جنب اسمك.';
+  if (/عشيرة|عشائر|كلان/.test(t)) return '🏰 العشائر: أنشئ عشيرة بـ 5,000 قطعة من تبويب «العشيرة» بالإمبراطورية، ادعُ غيرك ينضم، تبرعوا بنقاط، ورقّي الأعضاء لكبار. وسم العشيرة [XYZ] بيبين جنب اسمك بالغرفة وبروفايلك.';
+  if (/حيوان|أليف|تبنّي|تبني/.test(t)) return '🐾 الحيوان الأليف: تبنّى واحد من 8 أنواع من تبويب «حيواني» بالإمبراطورية، وأكّله والعب معه وخلّيه ينام، وكل ما كبر مستوى رفع خبرتك.';
+  if (/بنك|فائدة|وديعة|اودع|أودع/.test(t)) return '🏦 البنك: أودع من تبويب «البنك والسوق» وكل يوم يجيك 1% زيادة (لحد 30 يوم). اسحب متى ما بدك، والفائدة تنزل لما يتجمع يوم كامل.';
+  if (/كبسولة|شظية|شظايا/.test(t)) return '💊 الكبسولات: افتح كبسولة (برونزية/فضية/ملكية) من السوق، ممكن يطلع لك تأثير عشوائي أو شظايا. 30 شظية تصنع أي تأثير من المتجر — بس الحصريات ما بتجي من الكبسولات أبداً.';
+  if (/خمّن|خمن|تخمين/.test(t)) return '🎲 خمّن الرقم: لعبة برهان 1-100، عندك 6 محاولات، وكل ما علا رهانك كبرت جائزتك. هي موجودة بتبويب «ألعاب» بالإمبراطورية 🏰.';
+  if (/حجر ورقة مقص|مبارزة|تحدي.*رهان/.test(t)) return '⚔️ المبارزات: من أي غرفة تحدّى عضو بحجر ورقة مقص وبرهان قطعة. الطرفين يختاروا سراً، والفايز بياخذ الحصتين. وإذا ما رد الخصم خلال 5 دقايق بتترجع حصتك.';
+  if (/لعبة الحروف|لعبة حروف|خمّني الكلمة|شنق/.test(t)) return '🔤 لعبة الحروف بالغرفة: الكل يخمّن كلمة مخفية حرف حرف (26 تصنيفاً و718 كلمة). صاحب الغرفة أو أي عضو يقدر يبدأها، واللي يحل الكلمة ياخذ قطعة.';
+  if (/سلم الأسئلة|سلم الاسئلة|أسئلة.*مكافأة|اسئلة.*مكافأة/.test(t)) return '🧠 سلم الأسئلة: كل إجابة صح تكبّر رصيدك (40، 100، 200...)، وإجابة غلط تصفّر كل شي. انسحب بـ«سحب الأرباح» قبل ما تخاطر بالزيادة.';
+  if (/سلسلة|ستريك|دخول يومي/.test(t)) return '🔥 سلسلة الدخول: ادخل كل يوم واقبض مكافأة متصاعدة من تبويب «البنك والسوق» (تبدأ 100 قطعة وتكبر مع الأيام المتتالية). يوم ينقطع تنعاد من الأول.';
+  if (/إهداء|اهداء|أهدي|اهدي/.test(t)) return '🎁 الإهداء: من تبويب البنك والسوق ابعت قطع لأي مستخدم، بتوصل بعمولة 5% بس. وبتفتح لك إنجازات مثل «أول هدية» و«الكريم».';
+  if (/خلفيات بروفايل|خلفية بروفايل|خلفية/.test(t)) return '🖼️ خلفيات البروفايل: 12 خلفية (غروب، محيط، مجرة...) بتنفتح من الإنجازات والمكافآت، وتركّبها على بروفايلك العام من الإمبراطورية — وبتظهر جنب تأثير بروفايلك.';
+  if (/رفع يد|ارفع يدي|تفاعل/.test(t)) return '✋ بالغرفة: ارفع يدك ✋ من أزرار الغرفة وبيبين جنب اسمك، وابعت تفاعلات حية (❤️🔥👏) تطير قدام الكل. مفيدة تطلب دورك بالغناء أو الكلام.';
+  if (/قائمة.*أغاني|قائمة الاغاني|دور.*أغنية|queue/.test(t)) return '🎵 قائمة الأغاني: ضيف أغاني للقائمة من مشغّل الغرفة، وصاحب الغرفة أو المشرف يبدّل لـ«التالي» ويفضّي القائمة. أغنيتك بتجي بدورها.';
+  if (/متصدرين|متصدر|الأوائل|لوحة الشرف/.test(t)) return '👑 المتصدرون (أغنى/أطول حضور/أعلى مستوى) موجودين بالإمبراطورية 🏰. نافس وانزل باسمك بالقائمة!';
+  if (/غرفة|غرف/.test(t)) return '🚪 الغرف: من اللوبي تشوف كل الغرف المفتوحة (المقفلة 🔒 بدها كلمة سر)، وتقدر تنشئ غرفة بكلمة سر اختيارية. كل غرفة تسع 8 أشخاص، وصاحبها بيقدر يطرد ويموّت. جوا الغرفة عندك شات وصوت وشاشة وألعاب جماعية.';
   const names = { محمد: 'نبي الإسلام ﷺ، ومعناه المُحمَّد الممدوح', احمد: 'معناه الأكثر حمداً وثنائاً على الله', عمر: 'معناه الحياة والعمارة والعُمر الطويل', علي: 'معناه الرفعة والعلوّ', يوسف: 'معناه الحُزن الذي يُنسى... وهو اسم نبي كريم', مريم: 'معناه الخادمة المخلصة، وهو اسم سيدتنا مريم عليها السلام', فاطمة: 'معناها التي تفطم نفسها عن الدنيا', خالد: 'معناه الخالد الأبدي', حسن: 'معناه الجمال والحُسن', سارة: 'معناه الأميرة والسيدة' };
   const nm = Object.keys(names).find(n => t.includes('معنى') && t.includes(n));
   if (nm) return 'الاسم «' + nm + '»: ' + names[nm] + '.';
   const tr = { hello: 'مرحبا', hi: 'أهلاً', 'thank you': 'شكراً', thanks: 'شكراً', love: 'حب', school: 'مدرسة', cat: 'قطة', dog: 'كلب', water: 'ماء', book: 'كتاب', friend: 'صديق' };
   const en = t.replace(/what is|what does|mean|translate|ترجمة|معنى/g, '').trim();
   if (tr[en]) return '«' + en + '» بالإنجليزي معناها بالعربي: ' + tr[en] + '.';
-  return 'سؤال حلو! 🤖 أنا بوت سوالف المحلي: أجاوب فوراً عن التطبيق (العملات، التأثيرات، الأحداث، الأغاني، الشاشة، الأصدقاء، البروفايل، الدعم) وعن حسابات بسيطة ومعلومات عامة. لأفضل جواب جرّب تعيد صياغة السؤال بكلمات أوضح، أو اسألني: «كيف أكسب عملات؟» / «احسب ٢٥ × ٤» / «عاصمة مصر».';
+  const fb = [
+    'سؤال حلو! 🤖 أنا بوت سوالف المحلي: أجاوب فوراً عن التطبيق (العملات، التأثيرات، الأحداث، الأغاني، الشاشة، الأصدقاء، البروفايل، الدعم، العشائر، البنك) وعن حسابات ومعلومات عامة. جرّب تعيد صياغته بكلمات أوضح، أو اسألني: «كيف أكسب عملات؟» / «احسب ٢٥ × ٤» / «عاصمة مصر».',
+    'ممم، هالسؤال برا اللي أعرفه محلياً 🤔 بس أقدر أساعدك بأي شي عن سوالف: العملات والتأثيرات والبروفايل، المهام والإنجازات والعشائر 🏰، البنك والكبسولات، الألعاب (حروف، مبارزات، سلم أسئلة)، الأغاني والشاشة والأصدقاء. اسألني عن واحد منهم!',
+    'ما وصلت لجواب دقيق لهالسؤال بعد 😅 جرّب تقسّمه أو تعيد صياغته، أو اكتب /help لتشوف أوامري. وأقدر أحسب لك وأعطيك معلومات عامة — بس اسأل!',
+    'ههه، هذا السؤال صعب عليّ بدون إنترنت 🤖 أجوبتي المحلية فورية وبتخص سوالف والأسئلة العامة البسيطة. جرّب: «كيف أكسب عملات؟» / «وين ألاقي العشائر؟» / «كيف أفعّل تأثير بروفايلي؟»'
+  ];
+  return fb[[...t].reduce((n, c) => n + c.charCodeAt(0), 0) % fb.length];
 }
 function runSlash(key, text, res) {
   const u = users.get(key), room = online.get(key)?.room;
@@ -651,7 +674,10 @@ async function findSong(q) {
   const marks = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' };
   return { id: item.id.videoId, title: item.snippet.title.replace(/&(amp|quot|#39|lt|gt);/g, m => marks[m]) };
 }
-const roomList = () => [...rooms].filter(([, r]) => !r.private).map(([name, r]) => ({ name, locked: !!r.password, count: inRoom(name).length }));
+const roomList = () => [...rooms].filter(([, r]) => !r.private).map(([name, r]) => {
+  const mem = inRoom(name);
+  return { name, locked: !!r.password, count: mem.length, full: mem.length >= 8, owner: users.get(r.owner)?.name || '', at: r.at || 0, members: mem.map(k => users.get(k)?.name).filter(Boolean).slice(0, 8) };
+});
 const tickets1 = new Map(); // تذاكر اتصال لمرة وحدة
 const rings = new Map(); // المتصل عليه -> {from, timer}
 const sendOnline = () => { const msg = { type: 'online', list: [...online.keys()].map(person) }; online.forEach((_, k) => push(k, msg)); };
@@ -765,9 +791,9 @@ async function handle(req, res) {
     return res.end(bonus.script);
   }
 
-  if (route === 'GET /empire-client.js') { // واجهة الإمبراطورية (ملف مستقل)
+  if (route === 'GET /empire-client.js' || route === 'GET /fortress-client.js') { // واجهة الإمبراطورية والأمان (ملفات مستقلة)
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'empire-client.js')));
+    return res.end(fs.readFileSync(path.join(__dirname, route === 'GET /fortress-client.js' ? 'fortress-client.js' : 'empire-client.js')));
   }
   if (route === 'GET /mega-gif.js' || route === 'GET /mega-client.js') { // واجهة الميغا وصانع الـ GIF (ملفات مستقلة)
     res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -1064,28 +1090,52 @@ async function handle(req, res) {
     if (limited('support' + key, 12)) return fail(res, 'رسائل كثيرة، استنى دقيقة', 429);
     const text = clean(body.text, 500);
     if (!text) return fail(res, 'اكتب رسالتك');
-    const MENU = 'أهلاً فيك! 👋 أنا بوت الدعم. اختر رقم أو اكتب الكلمة:\n1️⃣ بلاغ عن مستخدم\n2️⃣ مشكلة تقنية\n3️⃣ حساب وعملات\n4️⃣ اقتراح أو تحسين\n5️⃣ اسأل الذكاء الاصطناعي (أي سؤال)';
+    const MENU = 'أهلاً فيك! 👋 أنا بوت الدعم. اختر رقم أو اكتب الكلمة:\n1️⃣ بلاغ عن مستخدم\n2️⃣ مشكلة تقنية\n3️⃣ حساب وعملات\n4️⃣ اقتراح أو تحسين\n5️⃣ اسأل الذكاء الاصطناعي (أي سؤال)\n\n💡 أو اكتب مشكلتك بكلماتك دغري وأنا بصنّفها وبوصلها للمشرف.';
     const CATS = { '1': 'بلاغ عن مستخدم', 'بلاغ': 'بلاغ عن مستخدم', 'مستخدم': 'بلاغ عن مستخدم', '2': 'مشكلة تقنية', 'تقنية': 'مشكلة تقنية', '3': 'حساب وعملات', 'حساب': 'حساب وعملات', 'عملات': 'حساب وعملات', '4': 'اقتراح', 'اقتراح': 'اقتراح', '5': 'ذكاء اصطناعي', 'ذكاء': 'ذكاء اصطناعي' };
     const pick = Object.keys(CATS).find(k => text === k || text.startsWith(k + ' '));
-    let st = supportBot.get(key), reply = '';
-    if (!st) {
-      if (pick && CATS[pick] !== 'ذكاء اصطناعي') { supportBot.set(key, { step: 'desc', cat: CATS[pick] }); reply = 'تمام، اخترت: ' + CATS[pick] + '. اكتب تفاصيل المشكلة هلا 👇'; }
-      else if (pick) { supportBot.set(key, { step: 'general' }); reply = '🤖 تفضل اسألني أي شي، بجاوبك فوراً!'; }
-      else { supportBot.set(key, { step: 'menu' }); reply = MENU; }
-    } else if (st.step === 'menu') {
-      if (pick && CATS[pick] !== 'ذكاء اصطناعي') { st.step = 'desc'; st.cat = CATS[pick]; reply = 'تمام، اخترت: ' + CATS[pick] + '. اكتب تفاصيل المشكلة هلا 👇'; }
-      else if (pick) { st.step = 'general'; reply = '🤖 تفضل اسألني أي شي، بجاوبك فوراً!'; }
-      else reply = MENU;
-    } else if (st.step === 'general') {
-      if (text === '0' || /قائمة|رجوع/.test(text)) { st.step = 'menu'; reply = MENU; }
-      else reply = aiAnswer(text) + '\n\nاكتب 0 للقائمة الرئيسية، أو اسأل سؤال تاني.';
-    } else { // desc: وصّل البلاغ وانتظر المشرف
+    const pickRest = pick ? text.slice(pick.length).trim() : '';
+    const classify = tx => {
+      if (/بلاغ|أبلغ|ابلغ|سبّ|شتم|إهانة|اهانة|تحرش|يزعجني|مضايقني|مستخدم سيئ/.test(tx)) return 'بلاغ عن مستخدم';
+      if (/اقتراح|أقترح|اقترح|اتمنى|أتمنى|ضيفوا|أضيفوا|فكرة حلوة|لو تضيف/.test(tx)) return 'اقتراح';
+      if (/عملات|رصيد|حساب|كلمة سر|نسيت|ما اقدر ادخل|ما أقدر أدخل|تسجيل|هدية|كبسولة|عشيرة|بنك|شظية/.test(tx)) return 'حساب وعملات';
+      if (/مايك|صوت|شاشة|أغنية|اغنية|يوتيوب|بطيء|يعلّق|يعلق|ما يشتغل|ما يفتح|لا يعمل|خطأ|اتصال|ينقطع/.test(tx)) return 'مشكلة تقنية';
+      return null;
+    };
+    const fileReport = (cat, tx) => {
       const ref = Math.floor(1000 + Math.random() * 9000);
-      extra.reports.unshift({ id: ref, key, user: user.name, cat: st.cat, text, at: Date.now() });
+      extra.reports.unshift({ id: ref, key, user: user.name, cat, text: tx, at: Date.now() });
       extra.reports = extra.reports.slice(0, 200);
-      logSec('🎫 بلاغ جديد #' + ref, ip, st.cat + ' — ' + user.name);
+      logSec('🎫 بلاغ جديد #' + ref, ip, cat + ' — ' + user.name);
       supportBot.delete(key);
-      reply = '✅ تم استلام بلاغك (' + st.cat + ') برقم #' + ref + '.\nشكراً لصبرك، انتظر لحد ما يرد عليك المشرف بنفسه هنا. 🛡️';
+      return '✅ تم استلام بلاغك (' + cat + ') برقم #' + ref + '.\nوصلته للمشرف، وانتظر لحد ما يرد عليك بنفسه هون. 🛡️ تقدر تفتح بلاغ ثاني بأي وقت.';
+    };
+    const isCancel = text === '0' || /إلغاء|الغاء|رجوع|قائمة رئيسية/.test(text);
+    const GREET = /^(سلام|هلا|مرحبا|هاي|صباح|مساء)/.test(text);
+    const fromMenu = isFirst => {
+      if (pick && CATS[pick] !== 'ذكاء اصطناعي') {
+        if (pickRest.length >= 3) return fileReport(CATS[pick], /^[1-5]$/.test(pick) ? pickRest : text);
+        supportBot.set(key, { step: 'desc', cat: CATS[pick] });
+        return 'تمام، اخترت: ' + CATS[pick] + '. اكتب تفاصيل المشكلة هلا 👇 (أو اكتب 0 للرجوع للقائمة)';
+      }
+      if (pick) {
+        supportBot.set(key, { step: 'general' });
+        return pickRest ? aiAnswer(pickRest) + '\n\nاسألني سؤال ثاني، أو اكتب 0 للقائمة الرئيسية.' : '🤖 تفضل اسألني أي شي، بجاوبك فوراً!';
+      }
+      const cat = classify(text);
+      if (cat && !GREET) return fileReport(cat, text);
+      if (GREET) { supportBot.set(key, { step: 'menu' }); return 'هلا فيك! 👋\n' + MENU; }
+      supportBot.set(key, { step: 'menu' });
+      return isFirst ? MENU : '🤔 ما فهمت عليك بالضبط، بس ولا يهمك! اختر رقم: 1️⃣ بلاغ، 2️⃣ تقنية، 3️⃣ حساب وعملات، 4️⃣ اقتراح، 5️⃣ ذكاء اصطناعي — أو اكتب مشكلتك بكلماتك وأنا بصنّفها وأرسلها للمشرف دغري.';
+    };
+    let st = supportBot.get(key), reply = '';
+    if (!st) reply = fromMenu(true);
+    else if (st.step === 'menu') reply = isCancel ? MENU : fromMenu(false);
+    else if (st.step === 'general') {
+      if (isCancel) { st.step = 'menu'; reply = MENU; }
+      else reply = aiAnswer(text) + '\n\nاسألني سؤال ثاني، أو اكتب 0 للقائمة الرئيسية.';
+    } else { // desc: وصّل البلاغ وانتظر المشرف (و0 يلغي ويرجع للقائمة)
+      if (isCancel) { st.step = 'menu'; reply = 'تمام، لغينا هالبلاغ ورجعنا للقائمة 👇\n' + MENU; }
+      else reply = fileReport(st.cat, text);
     }
     tickets.set(key, [...(tickets.get(key) || []), { from: 'user', text }, { from: 'bot', text: reply }].slice(-100));
     persist();
@@ -1251,7 +1301,7 @@ async function handle(req, res) {
       if (isBad(room)) return punish(res, key, 'اسم غرفة');
       if (rooms.has(room)) return fail(res, 'في غرفة بنفس الاسم');
       if (rooms.size >= 100) return fail(res, 'وصلنا الحد الأقصى للغرف');
-      rooms.set(room, { password: password.slice(0, 50), owner: key });
+      rooms.set(room, { password: password.slice(0, 50), owner: key, at: Date.now() });
       persist();
     } else {
       const r = rooms.get(room);
